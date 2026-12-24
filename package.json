@@ -3,6 +3,14 @@
   "version": "0.0.0",
   "description": "An MCP server that administers a HappyView instance",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/happyproto/happyview-mcp.git"
+  },
+  "homepage": "https://github.com/happyproto/happyview-mcp#readme",
+  "bugs": {
+    "url": "https://github.com/happyproto/happyview-mcp/issues"
+  },
   "type": "module",
   "private": true,
   "bin": {
