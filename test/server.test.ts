@@ -239,6 +239,43 @@ describe("reads", () => {
 });
 
 describe("writes", () => {
+  it("says when it couldn't check for drift", async () => {
+    const { client } = await connect(
+      {
+        "GET /project": {
+          status: 403,
+          body: { error: "Forbidden", message: "Missing permission: project:deploy" },
+        },
+        "GET /lexicons/com.example.post": { status: 404, body: { error: "NotFound" } },
+        "POST /lexicons": { body: { id: "com.example.post", revision: 1 } },
+      },
+      ["read", "write"],
+    );
+    const r = await client.callTool({
+      name: "lexicon_put",
+      arguments: { lexicon: { lexicon: 1, id: "com.example.post", defs: {} } },
+    });
+    expect(r.isError).toBeFalsy();
+    const out = r.structuredContent as { warnings: string[] };
+    expect(out.warnings).toEqual([expect.stringMatching(/^Couldn't check for drift/)]);
+  });
+
+  it("warns of nothing when the instance serves no project", async () => {
+    const { client } = await connect(
+      {
+        "GET /project": { status: 404, body: { error: "NoProject" } },
+        "GET /lexicons/com.example.post": { status: 404, body: { error: "NotFound" } },
+        "POST /lexicons": { body: { id: "com.example.post", revision: 1 } },
+      },
+      ["read", "write"],
+    );
+    const r = await client.callTool({
+      name: "lexicon_put",
+      arguments: { lexicon: { lexicon: 1, id: "com.example.post", defs: {} } },
+    });
+    expect((r.structuredContent as { warnings?: string[] }).warnings ?? []).toEqual([]);
+  });
+
   it("keeps a lexicon's stored settings on update", async () => {
     const { client, calls } = await connect(
       {
