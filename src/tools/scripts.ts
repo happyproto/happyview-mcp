@@ -25,10 +25,10 @@ export const scriptsList = tool({
   input: {
     suffix: z.string().optional().describe("Only scripts whose trigger targets this NSID."),
   },
-  run: async ({ admin }, { suffix }) => {
+  run: async ({ api }, { suffix }) => {
     const [scripts, derelict] = await Promise.all([
-      admin.send<unknown[]>({ method: "GET", path: "/scripts", query: { suffix } }),
-      admin.send<unknown[]>({ method: "GET", path: "/scripts/derelict-hooks" }).catch(() => []),
+      api.send<unknown[]>({ method: "GET", path: "/scripts", query: { suffix } }),
+      api.send<unknown[]>({ method: "GET", path: "/scripts/derelict-hooks" }).catch(() => []),
     ]);
     const p = capped((Array.isArray(scripts) ? scripts : []).map(summarize), 500);
     return {
@@ -44,8 +44,8 @@ export const scriptGet = tool({
   description: "One script, with its source.",
   tier: "read",
   input: { id: trigger },
-  run: async ({ admin }, { id }) => {
-    const script = asObject(await admin.send({ method: "GET", path: `/scripts/${seg(id)}` }));
+  run: async ({ api }, { id }) => {
+    const script = asObject(await api.send({ method: "GET", path: `/scripts/${seg(id)}` }));
     return {
       summary: `Script ${id} (${String(script.script_type ?? "unknown language")}).`,
       data: { script },
@@ -72,8 +72,8 @@ export const scriptPut = tool({
       ),
     description: z.string().optional(),
   },
-  run: async ({ admin }, input) => {
-    const script = asObject(await admin.send({ method: "POST", path: "/scripts", body: input }));
+  run: async ({ api }, input) => {
+    const script = asObject(await api.send({ method: "POST", path: "/scripts", body: input }));
     return { summary: `Saved script ${input.id}.`, data: { script: summarize(script) } };
   },
 });
@@ -84,8 +84,8 @@ export const scriptLanguages = tool({
   description: "The languages this instance's installed interpreters run.",
   tier: "read",
   input: {},
-  run: async ({ admin }) => {
-    const languages = await admin.send<string[]>({ method: "GET", path: "/scripts/languages" });
+  run: async ({ api }) => {
+    const languages = await api.send<string[]>({ method: "GET", path: "/scripts/languages" });
     return {
       summary: `Installed: ${(languages ?? []).join(", ") || "none"}.`,
       data: { languages },
@@ -102,8 +102,8 @@ export const scriptDelete = tool({
   drifts: true,
   input: { id: trigger },
   preview: async (_ctx, { id }) => `Deletes the script for ${id}.`,
-  run: async ({ admin }, { id }) => {
-    await admin.send({ method: "DELETE", path: `/scripts/${seg(id)}` });
+  run: async ({ api }, { id }) => {
+    await api.send({ method: "DELETE", path: `/scripts/${seg(id)}` });
     return { summary: `Deleted script ${id}.`, data: { id } };
   },
 });

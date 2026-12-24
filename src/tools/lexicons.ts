@@ -3,10 +3,10 @@ import { type AdminClient, AdminError, seg } from "../admin.ts";
 import { tool } from "../tool.ts";
 import { asObject, cursor, dir, limit, listed, nsid, page } from "./common.ts";
 
-async function recordCount(admin: AdminClient, id: string): Promise<number | null> {
+async function recordCount(api: AdminClient, id: string): Promise<number | null> {
   try {
     const answer = asObject(
-      await admin.send({ method: "GET", path: `/lexicons/${seg(id)}/record-count` }),
+      await api.send({ method: "GET", path: `/lexicons/${seg(id)}/record-count` }),
     );
     return typeof answer.count === "number" ? answer.count : null;
   } catch {
@@ -14,12 +14,9 @@ async function recordCount(admin: AdminClient, id: string): Promise<number | nul
   }
 }
 
-async function stored(
-  admin: AdminClient,
-  id: string,
-): Promise<Record<string, unknown> | undefined> {
+async function stored(api: AdminClient, id: string): Promise<Record<string, unknown> | undefined> {
   try {
-    return asObject(await admin.send({ method: "GET", path: `/lexicons/${seg(id)}` }));
+    return asObject(await api.send({ method: "GET", path: `/lexicons/${seg(id)}` }));
   } catch (cause) {
     if (cause instanceof AdminError && cause.code === "NotFound") return undefined;
     throw cause;
@@ -54,8 +51,8 @@ export const lexiconsList = tool({
     cursor,
     limit: limit(50),
   },
-  run: async ({ admin }, args) => {
-    const p = page(await admin.send({ method: "GET", path: "/lexicons", query: args }), "lexicons");
+  run: async ({ api }, args) => {
+    const p = page(await api.send({ method: "GET", path: "/lexicons", query: args }), "lexicons");
     return { summary: listed("lexicon", p), data: { ...p } };
   },
 });
@@ -66,10 +63,10 @@ export const lexiconGet = tool({
   description: "One lexicon: its schema, settings, revision, and how many records it holds.",
   tier: "read",
   input: { id: nsid },
-  run: async ({ admin }, { id }) => {
+  run: async ({ api }, { id }) => {
     const [lexicon, count] = await Promise.all([
-      admin.send({ method: "GET", path: `/lexicons/${seg(id)}` }),
-      recordCount(admin, id),
+      api.send({ method: "GET", path: `/lexicons/${seg(id)}` }),
+      recordCount(api, id),
     ]);
     return {
       summary: `${id}, holding ${records(count)}.`,
@@ -85,9 +82,9 @@ export const networkLexiconsList = tool({
     "Lexicons this instance follows from the network: schemas published by their authority, rather than uploaded here.",
   tier: "read",
   input: {},
-  run: async ({ admin }) => {
+  run: async ({ api }) => {
     const p = page(
-      await admin.send({ method: "GET", path: "/network-lexicons" }),
+      await api.send({ method: "GET", path: "/network-lexicons" }),
       "network_lexicons",
     );
     return { summary: listed("network lexicon", p), data: { ...p } };
@@ -120,13 +117,13 @@ export const lexiconPut = tool({
       .optional()
       .describe("What one call costs against the caller's rate limit."),
   },
-  run: async ({ admin }, { lexicon, indexed, backfill, rate_limited, token_cost }) => {
+  run: async ({ api }, { lexicon, indexed, backfill, rate_limited, token_cost }) => {
     const id = lexicon.id;
-    const row = await stored(admin, id);
+    const row = await stored(api, id);
     const keptCost =
       token_cost !== undefined ? token_cost : (row?.token_cost as number | null | undefined);
     const answer = asObject(
-      await admin.send({
+      await api.send({
         method: "POST",
         path: "/lexicons",
         body: {
@@ -168,8 +165,8 @@ export const networkLexiconAdd = tool({
       .default(false)
       .describe("Whether to backfill existing records from the network."),
   },
-  run: async ({ admin }, body) => {
-    const answer = await admin.send({ method: "POST", path: "/network-lexicons", body });
+  run: async ({ api }, body) => {
+    const answer = await api.send({ method: "POST", path: "/network-lexicons", body });
     return { summary: `Following ${body.nsid}.`, data: { network_lexicon: asObject(answer) } };
   },
 });
@@ -188,14 +185,14 @@ export const lexiconDelete = tool({
       .default(false)
       .describe("Also delete every record indexed under it."),
   },
-  preview: async ({ admin }, { id, delete_records }) => {
-    const count = await recordCount(admin, id);
+  preview: async ({ api }, { id, delete_records }) => {
+    const count = await recordCount(api, id);
     return delete_records
       ? `Deletes lexicon ${id} and the ${records(count)} it holds.`
       : `Deletes lexicon ${id}. It holds ${records(count)}, which aren't deleted with it.`;
   },
-  run: async ({ admin }, { id, delete_records }) => {
-    const answer = await admin.send({
+  run: async ({ api }, { id, delete_records }) => {
+    const answer = await api.send({
       method: "DELETE",
       path: `/lexicons/${seg(id)}`,
       query: delete_records ? { delete_records: true } : {},
@@ -221,14 +218,14 @@ export const networkLexiconRemove = tool({
       .default(false)
       .describe("Also delete every record indexed under it."),
   },
-  preview: async ({ admin }, { nsid: id, delete_records }) => {
-    const count = await recordCount(admin, id);
+  preview: async ({ api }, { nsid: id, delete_records }) => {
+    const count = await recordCount(api, id);
     return delete_records
       ? `Stops following ${id} and deletes the ${records(count)} indexed under it.`
       : `Stops following ${id}. Its ${records(count)} stay stored.`;
   },
-  run: async ({ admin }, { nsid: id, delete_records }) => {
-    await admin.send({
+  run: async ({ api }, { nsid: id, delete_records }) => {
+    await api.send({
       method: "DELETE",
       path: `/network-lexicons/${seg(id)}`,
       query: delete_records ? { delete_records: true } : {},

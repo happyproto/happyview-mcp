@@ -25,9 +25,9 @@ export const jobsList = tool({
     cursor,
     limit: limit(25),
   },
-  run: async ({ admin }, args) => {
+  run: async ({ api }, args) => {
     const p = page(
-      await admin.send({ method: "GET", path: "/jobs", query: { ...args, include: "backfills" } }),
+      await api.send({ method: "GET", path: "/jobs", query: { ...args, include: "backfills" } }),
       "jobs",
     );
     return { summary: listed("job", p), data: { ...p } };
@@ -41,8 +41,8 @@ export const jobGet = tool({
     "One job: its status, progress, error, and, for a backfill, its stage and repo counts.",
   tier: "read",
   input: { id: jobId },
-  run: async ({ admin }, { id }) => {
-    const job = asObject(await admin.send({ method: "GET", path: `/jobs/${seg(id)}` }));
+  run: async ({ api }, { id }) => {
+    const job = asObject(await api.send({ method: "GET", path: `/jobs/${seg(id)}` }));
     return { summary: `Job ${id}: ${String(job.status ?? "status unknown")}.`, data: { job } };
   },
 });
@@ -54,11 +54,8 @@ export const jobLogs = tool({
   tier: "read",
   untrusted: true,
   input: { id: jobId, cursor, limit: limit(100) },
-  run: async ({ admin }, { id, ...query }) => {
-    const p = page(
-      await admin.send({ method: "GET", path: `/jobs/${seg(id)}/logs`, query }),
-      "logs",
-    );
+  run: async ({ api }, { id, ...query }) => {
+    const p = page(await api.send({ method: "GET", path: `/jobs/${seg(id)}/logs`, query }), "logs");
     return { summary: listed("log line", p), data: { ...p } };
   },
 });
@@ -75,10 +72,10 @@ export const backfillGet = tool({
     cursor,
     limit: limit(25),
   },
-  run: async ({ admin }, { id, ...query }) => {
+  run: async ({ api }, { id, ...query }) => {
     const [errors, pds] = await Promise.all([
-      admin.send({ method: "GET", path: `/backfill/${seg(id)}/errors`, query }),
-      admin.send({ method: "GET", path: `/backfill/${seg(id)}/pds-summary` }).catch(() => null),
+      api.send({ method: "GET", path: `/backfill/${seg(id)}/errors`, query }),
+      api.send({ method: "GET", path: `/backfill/${seg(id)}/pds-summary` }).catch(() => null),
     ]);
     const e = asObject(errors);
     return {
@@ -103,7 +100,7 @@ export const backfillStart = tool({
       .optional()
       .describe("Where to read from; the instance's default when left out."),
   },
-  run: async ({ admin }, body) => {
+  run: async ({ api }, body) => {
     if (!body.collection && !body.did && !body.dids?.length) {
       throw new AdminError(
         "InvalidRequest",
@@ -112,7 +109,7 @@ export const backfillStart = tool({
         false,
       );
     }
-    const job = asObject(await admin.send({ method: "POST", path: "/backfill", body }));
+    const job = asObject(await api.send({ method: "POST", path: "/backfill", body }));
     return {
       summary: `Started backfill ${String(job.id ?? "")}. Follow it with job_get.`,
       data: { job },
@@ -134,10 +131,10 @@ export const jobControl = tool({
       .optional()
       .describe("For retry_failed: only repos that failed with these kinds."),
   },
-  run: async ({ admin }, { id, action, kinds }) => {
+  run: async ({ api }, { id, action, kinds }) => {
     if (action === "retry_failed") {
       const job = asObject(
-        await admin.send({
+        await api.send({
           method: "POST",
           path: `/backfill/${seg(id)}/retry-failed`,
           body: kinds ? { kinds } : {},
@@ -150,10 +147,10 @@ export const jobControl = tool({
     }
     let answer: unknown;
     try {
-      answer = await admin.send({ method: "POST", path: `/jobs/${seg(id)}/${action}` });
+      answer = await api.send({ method: "POST", path: `/jobs/${seg(id)}/${action}` });
     } catch (cause) {
       if (!(cause instanceof AdminError && cause.code === "NotFound")) throw cause;
-      answer = await admin.send({ method: "POST", path: `/backfill/${seg(id)}/${action}` });
+      answer = await api.send({ method: "POST", path: `/backfill/${seg(id)}/${action}` });
     }
     return { summary: `Asked job ${id} to ${action}.`, data: { id, action, answer } };
   },

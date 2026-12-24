@@ -18,12 +18,12 @@ export const instanceOverview = tool({
     "A health summary of the HappyView instance: record counts by collection, whether ingest is connected and how far behind it is, running backfills, unresolved dead letters, and its release and any available update. Start here when asked how an instance is doing.",
   tier: "read",
   input: {},
-  run: async ({ admin }) => {
+  run: async ({ api }) => {
     const entries = Object.entries(PARTS);
     const answers = await Promise.allSettled(
-      entries.map(([, path]) => admin.send({ method: "GET", path })),
+      entries.map(([, path]) => api.send({ method: "GET", path })),
     );
-    const data: Record<string, unknown> = { url: admin.url };
+    const data: Record<string, unknown> = { url: api.url };
     const missing: string[] = [];
     answers.forEach((answer, i) => {
       const [part] = entries[i]!;
@@ -40,7 +40,7 @@ export const instanceOverview = tool({
     const stats = asObject(data.stats);
     const release = asObject(data.release);
     const summary = [
-      `HappyView ${String(release.current ?? "release unknown")} at ${admin.url}.`,
+      `HappyView ${String(release.current ?? "release unknown")} at ${api.url}.`,
       typeof stats.total_records === "number" ? `${stats.total_records} records indexed.` : "",
       missing.length ? `Couldn't read: ${missing.join("; ")}.` : "",
     ]
@@ -57,9 +57,9 @@ export const instanceProjectGet = tool({
     "The project this instance serves, if one was deployed with hpy or the dashboard: when and by whom it was last deployed, build problems, and drift (changes made on the instance since the last deploy, which the next `hpy hv deploy` undoes). Needs the project:deploy permission.",
   tier: "read",
   input: {},
-  run: async ({ admin }) => {
+  run: async ({ api }) => {
     try {
-      const project = asObject(await admin.send({ method: "GET", path: "/project" }));
+      const project = asObject(await api.send({ method: "GET", path: "/project" }));
       const drift = Array.isArray(project.drift) ? project.drift.length : 0;
       return {
         summary: `Deployed from ${String(project.origin ?? "an unknown origin")} at ${String(project.deployed_at ?? "an unknown time")}; ${drift} drifted change${drift === 1 ? "" : "s"}.`,
@@ -87,10 +87,10 @@ export const settingsList = tool({
     "The instance's stored settings and feature flags. Values under keys that name secrets are withheld. Needs the settings:manage permission.",
   tier: "read",
   input: {},
-  run: async ({ admin }) => {
+  run: async ({ api }) => {
     const [settings, flags] = await Promise.all([
-      admin.send({ method: "GET", path: "/settings" }),
-      admin.send({ method: "GET", path: "/feature-flags" }).catch(() => null),
+      api.send({ method: "GET", path: "/settings" }),
+      api.send({ method: "GET", path: "/feature-flags" }).catch(() => null),
     ]);
     const list = (Array.isArray(settings) ? settings : []).map((entry) => {
       const e = asObject(entry);
@@ -121,7 +121,7 @@ export const metricsGet = tool({
         "For kind=scripts, one script's trigger id, such as xrpc.query:com.example.getPosts.",
       ),
   },
-  run: async ({ admin }, { kind, window, trigger }) => {
+  run: async ({ api }, { kind, window, trigger }) => {
     let path: string = `/metrics/${kind}`;
     let query: Record<string, string> = { window };
     if (kind === "scripts" && trigger) path = `/metrics/scripts/${seg(trigger)}`;
@@ -129,7 +129,7 @@ export const metricsGet = tool({
       const from = new Date(Date.now() - WINDOW_SECS[window] * 1000).toISOString();
       query = { from, step: window === "1h" || window === "24h" ? "1h" : "1d" };
     }
-    const metrics = await admin.send({ method: "GET", path, query });
+    const metrics = await api.send({ method: "GET", path, query });
     return { summary: `${kind} metrics over ${window}.`, data: { metrics: asObject(metrics) } };
   },
 });
@@ -151,8 +151,8 @@ export const eventsList = tool({
     cursor,
     limit: limit(50),
   },
-  run: async ({ admin }, args) => {
-    const p = page(await admin.send({ method: "GET", path: "/events", query: args }), "events");
+  run: async ({ api }, args) => {
+    const p = page(await api.send({ method: "GET", path: "/events", query: args }), "events");
     return { summary: listed("event", p), data: { ...p } };
   },
 });
@@ -163,8 +163,8 @@ export const labelersList = tool({
   description: "The labelers this instance subscribes to, with their status.",
   tier: "read",
   input: {},
-  run: async ({ admin }) => {
-    const p = page(await admin.send({ method: "GET", path: "/labelers" }), "labelers");
+  run: async ({ api }) => {
+    const p = page(await api.send({ method: "GET", path: "/labelers" }), "labelers");
     return { summary: listed("labeler", p), data: { ...p } };
   },
 });
@@ -176,8 +176,8 @@ export const spacesList = tool({
     "The atproto spaces this instance holds. Only works when the instance's space inspector is turned on.",
   tier: "read",
   input: { cursor, limit: limit(50) },
-  run: async ({ admin }, args) => {
-    const p = page(await admin.send({ method: "GET", path: "/spaces", query: args }), "spaces");
+  run: async ({ api }, args) => {
+    const p = page(await api.send({ method: "GET", path: "/spaces", query: args }), "spaces");
     return { summary: listed("space", p), data: { ...p } };
   },
 });
@@ -189,8 +189,8 @@ export const spaceGet = tool({
     "One atproto space this instance holds. Only works when the space inspector is turned on.",
   tier: "read",
   input: { id: z.string().min(1).describe("The space's id, from spaces_list.") },
-  run: async ({ admin }, { id }) => {
-    const space = asObject(await admin.send({ method: "GET", path: `/spaces/${seg(id)}` }));
+  run: async ({ api }, { id }) => {
+    const space = asObject(await api.send({ method: "GET", path: `/spaces/${seg(id)}` }));
     return { summary: `Space ${id}.`, data: { space } };
   },
 });
@@ -202,8 +202,8 @@ export const scriptVariablesList = tool({
     "The names of the variables scripts can read, with when each was set. Values are never shown, and this server can't set them: use `hpy hv env push` or the instance's own tools.",
   tier: "read",
   input: {},
-  run: async ({ admin }) => {
-    const raw = await admin.send<unknown[]>({ method: "GET", path: "/script-variables" });
+  run: async ({ api }) => {
+    const raw = await api.send<unknown[]>({ method: "GET", path: "/script-variables" });
     const variables = (Array.isArray(raw) ? raw : []).map((v) => {
       const o = asObject(v);
       return {
@@ -234,11 +234,11 @@ export const eventsPurge = tool({
     "Starts a job that permanently deletes event log entries matching the filter. With no filter, it deletes the whole event log.",
   tier: "destructive",
   input: eventFilter,
-  preview: async ({ admin }, filter) => {
+  preview: async ({ api }, filter) => {
     let count: unknown;
     try {
       count = asObject(
-        await admin.send({ method: "GET", path: "/events/count", query: filter }),
+        await api.send({ method: "GET", path: "/events/count", query: filter }),
       ).count;
     } catch {}
     const which = Object.values(filter).some((v) => v !== undefined)
@@ -246,9 +246,9 @@ export const eventsPurge = tool({
       : "in the whole event log";
     return `Permanently deletes ${typeof count === "number" ? count : "every"} event${count === 1 ? "" : "s"} ${which}.`;
   },
-  run: async ({ admin }, filter) => {
+  run: async ({ api }, filter) => {
     const answer = asObject(
-      await admin.send({ method: "POST", path: "/events/purge", body: filter }),
+      await api.send({ method: "POST", path: "/events/purge", body: filter }),
     );
     const job = answer.job_id;
     return {

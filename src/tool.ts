@@ -6,8 +6,13 @@ export type Tier = "read" | "write" | "destructive";
 
 export const TIERS: readonly Tier[] = ["read", "write", "destructive"];
 
-export interface ToolContext {
-  admin: AdminClient;
+/** What a tool calls through: HappyView's admin API, or another API a composing server offers. */
+export interface Api {
+  readonly url: string;
+}
+
+export interface ToolContext<C extends Api = AdminClient> {
+  api: C;
   /** For a confirmed destructive call: the pin its preview returned. */
   pin?: unknown;
 }
@@ -23,7 +28,7 @@ export interface ToolOutput {
   warnings?: string[];
 }
 
-export interface Tool<S extends z.ZodRawShape = z.ZodRawShape> {
+export interface Tool<S extends z.ZodRawShape = z.ZodRawShape, C extends Api = AdminClient> {
   name: string;
   title: string;
   description: string;
@@ -35,8 +40,14 @@ export interface Tool<S extends z.ZodRawShape = z.ZodRawShape> {
   /** Changes something an hpy project deploys, which the next deploy would undo. */
   drifts?: boolean;
   /** What a destructive call is about to do, shown to the person before it runs. */
-  preview?: (ctx: ToolContext, args: z.infer<z.ZodObject<S>>) => Promise<string | Preview>;
-  run: (ctx: ToolContext, args: z.infer<z.ZodObject<S>>) => Promise<ToolOutput>;
+  preview?: (ctx: ToolContext<C>, args: z.infer<z.ZodObject<S>>) => Promise<string | Preview>;
+  run: (ctx: ToolContext<C>, args: z.infer<z.ZodObject<S>>) => Promise<ToolOutput>;
 }
 
 export const tool = <S extends z.ZodRawShape>(t: Tool<S>): Tool => t as unknown as Tool;
+
+/** A tool that calls through some other API, for a server composing its own tools. */
+export const toolOn =
+  <C extends Api>() =>
+  <S extends z.ZodRawShape>(t: Tool<S, C>): Tool<z.ZodRawShape, C> =>
+    t as unknown as Tool<z.ZodRawShape, C>;

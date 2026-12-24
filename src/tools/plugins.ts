@@ -42,7 +42,7 @@ interface Preview {
 const buildOf = (p: Preview) =>
   p.registry ? `version ${p.registry.version}` : `sha256 ${p.sha256}`;
 
-async function preview(admin: AdminClient, body: Record<string, unknown>): Promise<Preview> {
+async function preview(api: AdminClient, body: Record<string, unknown>): Promise<Preview> {
   if (!body.url === !body.registry) {
     throw new AdminError(
       "InvalidRequest",
@@ -51,7 +51,7 @@ async function preview(admin: AdminClient, body: Record<string, unknown>): Promi
       false,
     );
   }
-  return admin.send<Preview>({ method: "POST", path: "/plugins/preview", body });
+  return api.send<Preview>({ method: "POST", path: "/plugins/preview", body });
 }
 
 function grants(p: Preview) {
@@ -96,8 +96,8 @@ export const pluginsList = tool({
     "The plugins installed on the instance: version, type, where each came from, and the capabilities it holds.",
   tier: "read",
   input: {},
-  run: async ({ admin }) => {
-    const answer = asObject(await admin.send({ method: "GET", path: "/plugins" }));
+  run: async ({ api }) => {
+    const answer = asObject(await api.send({ method: "GET", path: "/plugins" }));
     const plugins = Array.isArray(answer.plugins) ? answer.plugins : [];
     const p = capped(redact(plugins) as unknown[], 200);
     return { summary: listed("plugin", p), data: { ...p } };
@@ -111,8 +111,8 @@ export const pluginsAvailable = tool({
     "The official plugins this instance can install from the registry, with their type and the versions each channel offers. Interpreters (Lua, JavaScript, TypeScript) are plugins: a script's language needs its interpreter installed.",
   tier: "read",
   input: {},
-  run: async ({ admin }) => {
-    const answer = asObject(await admin.send({ method: "GET", path: "/plugins/official" }));
+  run: async ({ api }) => {
+    const answer = asObject(await api.send({ method: "GET", path: "/plugins/official" }));
     const plugins = (Array.isArray(answer.plugins) ? answer.plugins : []).map((p) => {
       const o = asObject(p);
       return {
@@ -137,12 +137,12 @@ export const pluginInstall = tool({
   tier: "destructive",
   drifts: true,
   input: origin,
-  preview: async ({ admin }, body) => {
-    const seen = await preview(admin, body);
+  preview: async ({ api }, body) => {
+    const seen = await preview(api, body);
     return { text: describe(seen), pin: buildOf(seen) };
   },
-  run: async ({ admin, pin }, body) => {
-    const seen = await preview(admin, body);
+  run: async ({ api, pin }, body) => {
+    const seen = await preview(api, body);
     if (buildOf(seen) !== pin) {
       throw new AdminError(
         "Conflict",
@@ -152,7 +152,7 @@ export const pluginInstall = tool({
       );
     }
     const plugin = asObject(
-      await admin.send({
+      await api.send({
         method: "POST",
         path: "/plugins",
         body: {
@@ -177,10 +177,8 @@ export const pluginReload = tool({
     "Reloads an installed plugin from where it came from, picking up a newer build. A build that asks for more than the installed one holds is refused; install it again to review what it adds.",
   tier: "write",
   input: { id: z.string().min(1).describe("The plugin's id, from plugins_list.") },
-  run: async ({ admin }, { id }) => {
-    const plugin = asObject(
-      await admin.send({ method: "POST", path: `/plugins/${seg(id)}/reload` }),
-    );
+  run: async ({ api }, { id }) => {
+    const plugin = asObject(await api.send({ method: "POST", path: `/plugins/${seg(id)}/reload` }));
     return {
       summary: `Reloaded ${id}${plugin.version ? ` at ${String(plugin.version)}` : ""}.`,
       data: { plugin: redact(plugin) as Record<string, unknown> },
@@ -197,8 +195,8 @@ export const pluginRemove = tool({
   drifts: true,
   input: { id: z.string().min(1).describe("The plugin's id, from plugins_list.") },
   preview: async (_ctx, { id }) => `Uninstalls plugin ${id}.`,
-  run: async ({ admin }, { id }) => {
-    await admin.send({ method: "DELETE", path: `/plugins/${seg(id)}` });
+  run: async ({ api }, { id }) => {
+    await api.send({ method: "DELETE", path: `/plugins/${seg(id)}` });
     return { summary: `Removed ${id}.`, data: { id } };
   },
 });

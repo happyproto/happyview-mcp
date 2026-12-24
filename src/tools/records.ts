@@ -26,9 +26,9 @@ export const recordsList = tool({
     cursor,
     limit: limit(25),
   },
-  run: async ({ admin }, { dir: direction, ...args }) => {
+  run: async ({ api }, { dir: direction, ...args }) => {
     const query = { ...args, ...(direction ? { sort: "indexed_at", dir: direction } : {}) };
-    const p = page(await admin.send({ method: "GET", path: "/records", query }), "records");
+    const p = page(await api.send({ method: "GET", path: "/records", query }), "records");
     return { summary: listed("record", p), data: { ...p } };
   },
 });
@@ -41,8 +41,8 @@ export const recordDelete = tool({
   tier: "destructive",
   input: { uri: atUri },
   preview: async (_ctx, { uri }) => `Deletes ${uri} from this instance's index.`,
-  run: async ({ admin }, { uri }) => {
-    await admin.send({ method: "DELETE", path: "/records", query: { uri } });
+  run: async ({ api }, { uri }) => {
+    await api.send({ method: "DELETE", path: "/records", query: { uri } });
     return { summary: `Deleted ${uri}.`, data: { uri } };
   },
 });
@@ -54,18 +54,18 @@ export const collectionDelete = tool({
     "Starts a job that deletes every record the instance has indexed in one collection. The lexicon itself stays.",
   tier: "destructive",
   input: { collection: nsid.describe("The record lexicon's NSID.") },
-  preview: async ({ admin }, { collection }) => {
+  preview: async ({ api }, { collection }) => {
     let count: unknown;
     try {
       count = asObject(
-        await admin.send({ method: "GET", path: `/lexicons/${seg(collection)}/record-count` }),
+        await api.send({ method: "GET", path: `/lexicons/${seg(collection)}/record-count` }),
       ).count;
     } catch {}
     return `Deletes ${typeof count === "number" ? `all ${count}` : "every"} record${count === 1 ? "" : "s"} indexed in ${collection}.`;
   },
-  run: async ({ admin }, { collection }) => {
+  run: async ({ api }, { collection }) => {
     const answer = asObject(
-      await admin.send({ method: "DELETE", path: "/records/collection", query: { collection } }),
+      await api.send({ method: "DELETE", path: "/records/collection", query: { collection } }),
     );
     const job = answer.job_id;
     return {

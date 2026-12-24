@@ -18,9 +18,9 @@ export const deadLettersList = tool({
     cursor,
     limit: limit(25),
   },
-  run: async ({ admin }, { resolved, ...query }) => {
+  run: async ({ api }, { resolved, ...query }) => {
     const p = page(
-      await admin.send({
+      await api.send({
         method: "GET",
         path: "/dead-letters",
         query: { ...query, resolved: String(resolved) },
@@ -41,9 +41,9 @@ export const deadLetterGet = tool({
   tier: "read",
   untrusted: true,
   input: { id },
-  run: async ({ admin }, args) => {
+  run: async ({ api }, args) => {
     const letter = asObject(
-      await admin.send({ method: "GET", path: `/dead-letters/${seg(args.id)}` }),
+      await api.send({ method: "GET", path: `/dead-letters/${seg(args.id)}` }),
     );
     return { summary: `Dead letter ${args.id}.`, data: { dead_letter: letter } };
   },
@@ -63,7 +63,7 @@ export const deadLettersRetry = tool({
       .default(false)
       .describe("Fetch the record fresh from its PDS before running the script."),
   },
-  run: async ({ admin }, { id: one, collection, reindex }) => {
+  run: async ({ api }, { id: one, collection, reindex }) => {
     const verb = reindex ? "reindex" : "retry";
     if (one) {
       if (collection) {
@@ -74,14 +74,14 @@ export const deadLettersRetry = tool({
           false,
         );
       }
-      const answer = await admin.send({
+      const answer = await api.send({
         method: "POST",
         path: `/dead-letters/${seg(one)}/${verb}`,
       });
       return { summary: `Asked to ${verb} dead letter ${one}.`, data: { id: one, answer } };
     }
     const answer = asObject(
-      await admin.send({
+      await api.send({
         method: "POST",
         path: `/dead-letters/bulk/${verb}`,
         body: { all: true, ...(collection ? { collection } : {}) },
@@ -101,19 +101,17 @@ export const deadLetterDismiss = tool({
     "Marks a dead letter resolved without running its script again. The event it failed on is dropped.",
   tier: "destructive",
   input: { id },
-  preview: async ({ admin }, args) => {
+  preview: async ({ api }, args) => {
     let what = "";
     try {
-      const d = asObject(
-        await admin.send({ method: "GET", path: `/dead-letters/${seg(args.id)}` }),
-      );
+      const d = asObject(await api.send({ method: "GET", path: `/dead-letters/${seg(args.id)}` }));
       const trigger = d.trigger_id ?? d.lexicon_id ?? d.collection;
       what = trigger ? ` (${String(trigger)})` : "";
     } catch {}
     return `Dismisses dead letter ${args.id}${what}; its event won't be processed.`;
   },
-  run: async ({ admin }, args) => {
-    await admin.send({ method: "POST", path: `/dead-letters/${seg(args.id)}/dismiss` });
+  run: async ({ api }, args) => {
+    await api.send({ method: "POST", path: `/dead-letters/${seg(args.id)}/dismiss` });
     return { summary: `Dismissed dead letter ${args.id}.`, data: { id: args.id } };
   },
 });
