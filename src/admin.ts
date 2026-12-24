@@ -143,6 +143,7 @@ export class AdminClient {
         method: request.method,
         headers,
         body,
+        redirect: "error",
         signal: AbortSignal.timeout(TIMEOUT_MS),
       });
     } catch (cause) {
