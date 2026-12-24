@@ -82,7 +82,8 @@ export class Limiter {
   }
 }
 
-const everywhere = new Limiter(4);
+/** Shared by every client in the process, so no agent loop floods an instance. */
+export const everywhere = new Limiter(4);
 
 const MAX_RETRY_AFTER_SECS = 10;
 const TIMEOUT_MS = 30_000;
