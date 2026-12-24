@@ -312,6 +312,26 @@ describe("destructive", () => {
     expect(audit.map((a) => a.outcome)).toEqual(["confirmation_required", "ok"]);
   });
 
+  it("refuses a token issued for another tool", async () => {
+    const { client, calls } = await connect(
+      { ...routes, "DELETE /scripts/com.example.post": { status: 204 } },
+      all,
+      "chat",
+    );
+    const first = await client.callTool({
+      name: "lexicon_delete",
+      arguments: { id: "com.example.post" },
+    });
+    const { confirm } = first.structuredContent as { confirm: string };
+    const r = await client.callTool({
+      name: "script_delete",
+      arguments: { id: "record.create:com.example.post", confirm },
+    });
+    expect(r.isError).toBe(true);
+    expect(text(r)).toContain("ConfirmationInvalid");
+    expect(calls.some((c) => c.method === "DELETE")).toBe(false);
+  });
+
   it("refuses a token for different arguments", async () => {
     const { client, calls } = await connect(routes, all, "chat");
     const first = await client.callTool({

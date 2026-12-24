@@ -250,6 +250,39 @@ live("against a local HappyView", { timeout: 60_000 }, () => {
     }
   });
 
+  it("reads each list route's items and cursor from the keys the instance answers with", async () => {
+    const auth = { authorization: `Bearer ${keys!.full}` };
+    const raw = async (path: string) =>
+      (await (await fetch(`${url}/admin${path}`, { headers: auth })).json()) as Record<
+        string,
+        unknown
+      >;
+    const routes: [string, Record<string, unknown>, string, string][] = [
+      ["events_list", { limit: 1 }, "/events?limit=1", "events"],
+      ["jobs_list", { limit: 1 }, "/jobs?limit=1&include=backfills", "jobs"],
+      ["lexicons_list", { limit: 1 }, "/lexicons?limit=1", "lexicons"],
+      ["dead_letters_list", { limit: 1 }, "/dead-letters?limit=1&resolved=false", "dead_letters"],
+    ];
+    for (const [tool, args, path, key] of routes) {
+      const answer = await raw(path);
+      expect(answer, tool).toHaveProperty(key);
+      const r = await full.callTool({ name: tool, arguments: args });
+      expect(failed(r), text(r)).toBe(false);
+      const data = out(r).data as { items: unknown[]; cursor: string | null };
+      expect(data.items.length, tool).toBe((answer[key] as unknown[]).length);
+      expect(data.cursor, tool).toBe(answer.cursor ?? null);
+    }
+
+    const first = out(await full.callTool({ name: "events_list", arguments: { limit: 1 } }))
+      .data as { items: { id?: unknown }[]; cursor: string | null };
+    expect(first.cursor).not.toBeNull();
+    const second = out(
+      await full.callTool({ name: "events_list", arguments: { limit: 1, cursor: first.cursor } }),
+    ).data as { items: { id?: unknown }[] };
+    expect(second.items).toHaveLength(1);
+    expect(JSON.stringify(second.items[0])).not.toBe(JSON.stringify(first.items[0]));
+  });
+
   it("reads settings with a key that may", async () => {
     const r = await full.callTool({ name: "settings_list", arguments: {} });
     expect(failed(r), text(r)).toBe(false);
