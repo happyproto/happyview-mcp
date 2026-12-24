@@ -49,8 +49,6 @@ export function listed(what: string, p: Page): string {
 const SECRET_KEY =
   /^(.*_)?(secrets?|password|passphrase|private_key|api_key|access_token|refresh_token|token|credentials?)$/i;
 
-export const namesSecret = (name: string) => SECRET_KEY.test(name);
-
 /** Masks values under keys that name secrets, for answers that aren't record data. */
 export function redact(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(redact);

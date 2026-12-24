@@ -117,19 +117,32 @@ describe("reads", () => {
     expect(JSON.stringify(r)).not.toContain("abc");
   });
 
-  it("withholds settings under secret-looking keys", async () => {
+  it("shows only the values of settings HappyView documents", async () => {
     const { client } = await connect({
       "GET /settings": {
         body: [
-          { key: "smtp_password", value: "hunter2" },
-          { key: "app_name", value: "Mine" },
+          { key: "stripe_live", value: "sk_live_abc", source: "database" },
+          { key: "webhook", value: "https://hooks.example.test/T0/B0/xyz", source: "database" },
+          { key: "smtp_password", value: "hunter2", source: "database" },
+          { key: "app_name", value: "Mine", source: "database" },
         ],
       },
       "GET /feature-flags": { body: [] },
     });
     const r = await client.callTool({ name: "settings_list", arguments: {} });
-    expect(JSON.stringify(r)).not.toContain("hunter2");
-    expect(JSON.stringify(r)).toContain("Mine");
+    const raw = JSON.stringify(r);
+    for (const secret of ["sk_live_abc", "hooks.example.test", "hunter2"]) {
+      expect(raw).not.toContain(secret);
+    }
+    const { settings } = (
+      r.structuredContent as { data: { settings: { key: string; value: unknown }[] } }
+    ).data;
+    expect(settings).toEqual([
+      { key: "stripe_live", value: "[withheld]", source: "database" },
+      { key: "webhook", value: "[withheld]", source: "database" },
+      { key: "smtp_password", value: "[withheld]", source: "database" },
+      { key: "app_name", value: "Mine", source: "database" },
+    ]);
   });
 
   it("keeps going when part of the overview fails", async () => {

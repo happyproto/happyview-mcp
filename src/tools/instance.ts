@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { AdminError, seg } from "../admin.ts";
 import { tool } from "../tool.ts";
-import { asObject, capped, cursor, limit, listed, namesSecret, page, redact } from "./common.ts";
+import { asObject, capped, cursor, limit, listed, page, redact } from "./common.ts";
 
 const PARTS = {
   stats: "/stats",
@@ -80,11 +80,40 @@ export const instanceProjectGet = tool({
   },
 });
 
+/** The settings HappyView documents, none of which holds a secret. Every other value is withheld. */
+const SHOWN_SETTINGS = new Set([
+  "app_name",
+  "backfill_concurrent_dids_per_pds",
+  "backfill_concurrent_pds",
+  "backfill_concurrent_resolution",
+  "backfill_rate_limit_domains",
+  "backfill_retention_days",
+  "client_uri",
+  "event_log_retention_days",
+  "feature.space_inspector_enabled",
+  "feature.spaces_enabled",
+  "logo_uri",
+  "tos_uri",
+  "policy_uri",
+  "script_instruction_limit",
+  "script_metrics_enabled",
+  "script_request_seconds",
+  "script_wall_clock_seconds",
+  "xrpc_caller_budgets",
+  "spaces.managing_app_fragment",
+  "space_access_log_retention_days",
+  "space_inspector_max_grant_minutes",
+  "verbose_event_logging",
+  "space_handoff.rotation_keys",
+  "space_handoff.plc_operations",
+  "space_handoff.key_export",
+]);
+
 export const settingsList = tool({
   name: "settings_list",
   title: "Instance settings",
   description:
-    "The instance's stored settings and feature flags. Values under keys that name secrets are withheld. Needs the settings:manage permission.",
+    "The instance's settings and feature flags. Only the values of settings HappyView documents are shown; any other setting is listed with its value withheld. Needs the settings:manage permission.",
   tier: "read",
   input: {},
   run: async ({ api }) => {
@@ -94,11 +123,14 @@ export const settingsList = tool({
     ]);
     const list = (Array.isArray(settings) ? settings : []).map((entry) => {
       const e = asObject(entry);
-      return typeof e.key === "string" && namesSecret(e.key) ? { ...e, value: "[withheld]" } : e;
+      const key = typeof e.key === "string" ? e.key : "";
+      return SHOWN_SETTINGS.has(key)
+        ? { key, value: e.value, source: e.source }
+        : { key, value: "[withheld]", source: e.source };
     });
     return {
-      summary: `${list.length} stored settings.`,
-      data: { settings: redact(list), feature_flags: flags },
+      summary: `${list.length} settings.`,
+      data: { settings: list, feature_flags: flags },
     };
   },
 });
