@@ -145,6 +145,39 @@ describe("reads", () => {
     ]);
   });
 
+  it("shows plugins by allowlist, with secrets named but never valued", async () => {
+    const { client } = await connect({
+      "GET /plugins": {
+        body: {
+          plugins: [
+            {
+              id: "pay",
+              name: "Pay",
+              version: "1.0.0",
+              enabled: true,
+              required_secrets: [{ key: "STRIPE", name: "Stripe", value: "sk_live_abc" }],
+              settings: { webhook: "https://hooks.example.test/T0/B0/xyz" },
+              stripe_live: "sk_live_def",
+              hooks: [{ name: "on_charge", body: "secret code" }],
+            },
+          ],
+        },
+      },
+    });
+    const r = await client.callTool({ name: "plugins_list", arguments: {} });
+    const raw = JSON.stringify(r);
+    for (const secret of ["sk_live_abc", "sk_live_def", "hooks.example.test", "secret code"]) {
+      expect(raw).not.toContain(secret);
+    }
+    const { items } = (r.structuredContent as { data: { items: Record<string, unknown>[] } }).data;
+    expect(items[0]).toMatchObject({
+      id: "pay",
+      version: "1.0.0",
+      required_secrets: [{ key: "STRIPE", name: "Stripe" }],
+      hooks: [{ name: "on_charge" }],
+    });
+  });
+
   it("keeps going when part of the overview fails", async () => {
     const { client } = await connect({
       "GET /stats": { body: { total_records: 3, collections: [] } },

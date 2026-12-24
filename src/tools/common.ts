@@ -46,23 +46,9 @@ export function listed(what: string, p: Page): string {
   return `${n} ${what}${n === 1 ? "" : "s"}.${more}`;
 }
 
-const SECRET_KEY =
-  /^(.*_)?(secrets?|password|passphrase|private_key|api_key|access_token|refresh_token|token|credentials?)$/i;
-
-/** Masks values under keys that name secrets, for answers that aren't record data. */
-export function redact(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(redact);
-  if (value && typeof value === "object") {
-    return Object.fromEntries(
-      Object.entries(value as Record<string, unknown>).map(([k, v]) => [
-        k,
-        SECRET_KEY.test(k) && (typeof v === "string" || typeof v === "number")
-          ? "[withheld]"
-          : redact(v),
-      ]),
-    );
-  }
-  return value;
+/** Only the named fields of `o`, so a field an instance adds later isn't shown until it's reviewed. */
+export function pick(o: Record<string, unknown>, keys: readonly string[]): Record<string, unknown> {
+  return Object.fromEntries(keys.filter((k) => o[k] !== undefined).map((k) => [k, o[k]]));
 }
 
 export const asObject = (v: unknown): Record<string, unknown> =>

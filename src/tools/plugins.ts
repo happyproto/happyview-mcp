@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { type AdminClient, AdminError, seg } from "../admin.ts";
 import { tool } from "../tool.ts";
-import { asObject, capped, listed, redact } from "./common.ts";
+import { asObject, capped, listed, pick } from "./common.ts";
 
 const origin = {
   url: z.string().url().optional().describe("The plugin's manifest URL. Give this or registry."),
@@ -89,6 +89,56 @@ function describe(p: Preview): string {
     .join(" ");
 }
 
+const SUMMARY = [
+  "id",
+  "name",
+  "version",
+  "description",
+  "plugin_type",
+  "namespace",
+  "source",
+  "url",
+  "sha256",
+  "enabled",
+  "loaded",
+  "loaded_at",
+  "auth_type",
+  "secrets_configured",
+  "lexicons",
+  "dropped_lexicons",
+  "beyond_consent",
+  "record_scripts",
+  "allowed_hosts",
+  "capabilities",
+  "update_available",
+  "latest_version",
+  "latest_version_installable",
+  "latest_state",
+] as const;
+
+const objects = (v: unknown) => (Array.isArray(v) ? v.map(asObject) : []);
+
+/**
+ * An installed plugin, by allowlist: what it is, where it came from, what it
+ * holds, and the names of the secrets it needs, never their values.
+ */
+export function pluginSummary(raw: unknown): Record<string, unknown> {
+  const o = asObject(raw);
+  const registry = asObject(o.registry);
+  return {
+    ...pick(o, SUMMARY),
+    required_secrets: objects(o.required_secrets).map((s) =>
+      pick(s, ["key", "name", "description"]),
+    ),
+    hooks: objects(o.hooks).map((h) => pick(h, ["name", "description"])),
+    shipped_lexicons: objects(o.shipped_lexicons).map((l) =>
+      pick(l, ["id", "lexicon_type", "status", "indexes"]),
+    ),
+    dependencies: objects(o.dependencies).map((d) => pick(d, ["id", "version"])),
+    ...(o.registry ? { registry: pick(registry, ["did", "name", "channel", "version"]) } : {}),
+  };
+}
+
 export const pluginsList = tool({
   name: "plugins_list",
   title: "Plugins",
@@ -99,7 +149,7 @@ export const pluginsList = tool({
   run: async ({ api }) => {
     const answer = asObject(await api.send({ method: "GET", path: "/plugins" }));
     const plugins = Array.isArray(answer.plugins) ? answer.plugins : [];
-    const p = capped(redact(plugins) as unknown[], 200);
+    const p = capped(plugins.map(pluginSummary), 200);
     return { summary: listed("plugin", p), data: { ...p } };
   },
 });
@@ -165,7 +215,7 @@ export const pluginInstall = tool({
     );
     return {
       summary: `Installed ${seen.name} ${seen.version}.`,
-      data: { plugin: redact(plugin) as Record<string, unknown> },
+      data: { plugin: pluginSummary(plugin) },
     };
   },
 });
@@ -181,7 +231,7 @@ export const pluginReload = tool({
     const plugin = asObject(await api.send({ method: "POST", path: `/plugins/${seg(id)}/reload` }));
     return {
       summary: `Reloaded ${id}${plugin.version ? ` at ${String(plugin.version)}` : ""}.`,
-      data: { plugin: redact(plugin) as Record<string, unknown> },
+      data: { plugin: pluginSummary(plugin) },
     };
   },
 });

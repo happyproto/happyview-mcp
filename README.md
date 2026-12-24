@@ -59,7 +59,7 @@ Every destructive tool asks the person first. If the MCP client can ask question
 
 ## What it won't do
 
-- It never shows or sets secrets: script variable values, plugin secrets, API keys, and API client secrets stay out of the conversation. Only the settings HappyView documents show their values; every other setting is listed with its value withheld.
+- It never shows or sets secrets: script variable values, plugin secrets, API keys, and API client secrets stay out of the conversation. Settings and plugins are shown by allowlist: only the settings HappyView documents show their values, every other setting is listed with its value withheld, and a plugin shows only the fields this server knows to be safe, with the names of the secrets it needs but never their values.
 - It doesn't manage users, API keys, API clients, domains, identity, or spaces beyond reading them, and it doesn't deploy projects. Use hpy for deploys.
 - When the instance serves a project deployed with hpy, changes to lexicons, scripts, and plugins become drift that the next deploy undoes. Those tools say so.
 

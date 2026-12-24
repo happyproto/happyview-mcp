@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { AdminError, seg } from "../admin.ts";
 import { tool } from "../tool.ts";
-import { asObject, capped, cursor, limit, listed, page, redact } from "./common.ts";
+import { asObject, capped, cursor, limit, listed, page } from "./common.ts";
 
 const PARTS = {
   stats: "/stats",
