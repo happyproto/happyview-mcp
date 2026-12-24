@@ -2,7 +2,7 @@
 
 An [MCP](https://modelcontextprotocol.io) server that administers one HappyView instance. It lets an agent read an instance's lexicons, records, scripts, plugins, jobs, backfills, dead letters, event log, and metrics, and, when you allow it, change them.
 
-It talks to the instance's admin API with an admin API key, so it works with any HappyView instance you can make a key on.
+It talks to the instance's admin API in one of two ways: as you, after you sign in with your atproto account, or with an admin API key.
 
 ## Install
 
@@ -15,9 +15,35 @@ npm run build
 
 That writes `dist/happyview-mcp.mjs`, which runs on Node 22.20 or later, and the library in `dist/lib`. The examples below use `npx -y @happyview/mcp`; until it's published, use `node /path/to/dist/happyview-mcp.mjs` instead.
 
-## Use it
+## Sign in
 
-Create an admin API key on your instance with the permissions you want the agent to have. Then add the server to your MCP client. For Claude Code:
+Sign in once, in a terminal, with the account you use on the instance:
+
+```sh
+npx -y @happyview/mcp login alice.example.com --url https://api.example.com
+```
+
+Your browser opens your PDS's sign-in page. It asks you to approve "Manage your HappyView instances" for the HappyView MCP client. After you approve, the session is kept in your OS keychain, or, where there's no keychain, in a file under `~/.config/happyview-mcp` that only you can read. `--no-browser` prints the sign-in URL instead of opening it.
+
+Then add the server to your MCP client. For Claude Code:
+
+```sh
+claude mcp add happyview -- npx -y @happyview/mcp --url https://api.example.com
+```
+
+The agent then acts with your own permissions on the instance, no more. `happyview-mcp status --url …` says who's signed in, and `happyview-mcp logout --url …` ends the session and forgets it. Signing in again while the server runs takes effect at its next refused call.
+
+Signing in needs a HappyView release that includes the built-in HappyView MCP client (`hvc_happyview_mcp`). On an older instance, use an API key.
+
+| Variable | Use |
+|----------|-----|
+| `HAPPYVIEW_CREDENTIAL_STORE` | `auto` (the default: the keychain, else a file), `keychain`, or `file`. |
+| `HAPPYVIEW_CONFIG_DIR` | Where the file store lives. Defaults to `$XDG_CONFIG_HOME/happyview-mcp`, or `~/.config/happyview-mcp`. |
+| `HAPPYVIEW_CLIENT_KEY`, `HAPPYVIEW_OAUTH_CLIENT_ID` | Sign in through another API client on the instance instead of the built-in one. |
+
+## Use an API key
+
+An API key limits the agent to the permissions you give the key, and suits CI. Create an admin API key on your instance with the permissions you want the agent to have. When `HAPPYVIEW_API_KEY` is set, the server uses it instead of any stored session. For Claude Code:
 
 ```sh
 claude mcp add happyview \
@@ -51,7 +77,7 @@ By default the server only reads. Two flags add more:
 | `--allow-writes` | Changes that can be undone or only start work: saving lexicons, following network lexicons, reloading plugins, starting backfills, pausing, resuming, or cancelling jobs, and retrying one dead letter. |
 | `--allow-destructive` | Changes that can't be undone, and changes to code the instance runs: saving and deleting scripts, deleting lexicons, records, collections, and plugins, installing plugins, retrying every dead letter at once, dismissing dead letters, and purging the event log. Implies `--allow-writes`. |
 
-Tools that aren't allowed aren't offered at all. The API key's own permissions still apply on top: a key without `records:delete` can't delete records whatever the flags say. For the least access, give the agent a key with only the permissions it needs.
+Tools that aren't allowed aren't offered at all. Your permissions, or the API key's, still apply on top: a key without `records:delete` can't delete records whatever the flags say. A signed-in session can do whatever you can do, so for the least access, give the agent a key with only the permissions it needs.
 
 Every destructive tool asks the person first, through the MCP client's own prompt (elicitation). Saving a script shows the change to its source, retrying every dead letter shows how many there are, and when the instance serves a project deployed with hpy, the question says the change will become drift. If the person declines, or the question can't be asked, nothing changes.
 
@@ -59,7 +85,7 @@ If the MCP client can't ask questions, destructive tools refuse to run. `--confi
 
 Installing a plugin grants exactly the capabilities, collections, hosts, and lexicons its preview listed. If anything in the preview differs when the install runs, including the build, its URLs, or the secrets it needs, nothing is installed. Reloading a plugin accepts only what it already holds, so a newer build that asks for more is refused; install it again to review what it adds.
 
-The URL must be https, except for `localhost`, `127.0.0.1`, and `[::1]`. `--insecure` allows plain http to other hosts, which sends the API key in the clear.
+The URL must be https, except for `localhost`, `127.0.0.1`, and `[::1]`. `--insecure` allows plain http to other hosts, which sends the API key or session token in the clear.
 
 `--audit-log <path>` appends one JSON line per write or destructive call: the tool, the instance, and the outcome, without argument values.
 
@@ -71,7 +97,7 @@ The URL must be https, except for `localhost`, `127.0.0.1`, and `[::1]`. `--inse
 
 Records, events, logs, dead letters, lexicons, and plugin manifests are written by people on the network. The server returns them as data, tells the agent not to follow instructions inside them, and keeps them out of its own sentences or puts them on one line in quotes.
 
-The API key goes only to the instance's URL: the server never follows a redirect with it.
+The API key or session goes only to the instance's URL: the server never follows a redirect with it.
 
 ## Develop
 
@@ -106,4 +132,4 @@ registerTools(server, HAPPYVIEW_TOOLS, {
 });
 ```
 
-`credentials` is anything with a `headers(request)` method, which can sign each request.
+`credentials` is anything with a `headers(request)` method, which can sign each request. Credentials that prove a key on every request, as a DPoP session does, can also have a `send(url, init)` method that sends the request itself.

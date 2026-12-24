@@ -11,6 +11,7 @@ await build({
   banner: {
     js: "#!/usr/bin/env node\nimport { createRequire as __createRequire } from 'node:module';\nconst require = __createRequire(import.meta.url);",
   },
+  external: ["@napi-rs/keyring"],
   legalComments: "none",
   logLevel: "warning",
 });
