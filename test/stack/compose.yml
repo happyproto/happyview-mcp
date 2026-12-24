@@ -1,0 +1,21 @@
+name: hpmcp-hv
+
+services:
+  happyview:
+    image: ghcr.io/gamesgamesgamesgamesgames/happyview:${HAPPYVIEW_VERSION:-3.0.0-beta.46}
+    ports:
+      - "127.0.0.1:${HPMCP_PORT:-5351}:3000"
+    volumes:
+      - ${HPMCP_DATA:?set HPMCP_DATA to a directory for the instance's database}:/data
+    environment:
+      DATABASE_URL: sqlite:///data/happyview.db?mode=rwc
+      PUBLIC_URL: http://127.0.0.1:${HPMCP_PORT:-5351}
+      HOST: 0.0.0.0
+      PORT: "3000"
+      SESSION_SECRET: hpmcp-test-session-secret-not-a-real-secret-0000000000
+      TOKEN_ENCRYPTION_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      SUPERADMIN_DID: did:plc:fixturesuper000000000000
+      JETSTREAM_URL: ws://127.0.0.1:9
+      RELAY_URL: http://127.0.0.1:9
+      PLC_URL: http://127.0.0.1:9
+      RUST_LOG: happyview=info

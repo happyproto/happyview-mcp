@@ -1,0 +1,39 @@
+{
+  "name": "@happyview/mcp",
+  "version": "0.0.0",
+  "description": "An MCP server that administers a HappyView instance",
+  "license": "MIT",
+  "type": "module",
+  "private": true,
+  "bin": {
+    "happyview-mcp": "dist/happyview-mcp.mjs"
+  },
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "engines": {
+    "node": "^22.20 || ^24.12 || >=25"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "typecheck": "tsc --noEmit",
+    "lint": "biome check .",
+    "test": "vitest run",
+    "check": "biome check . && tsc --noEmit && node scripts/build.mjs && vitest run"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.3",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.7",
+    "@types/node": "24.19.5",
+    "esbuild": "0.28.2",
+    "typescript": "7.0.2",
+    "vitest": "5.1.0"
+  },
+  "files": [
+    "dist/happyview-mcp.mjs",
+    "src"
+  ]
+}
