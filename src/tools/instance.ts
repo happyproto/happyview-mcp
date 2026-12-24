@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { AdminError, seg } from "../admin.ts";
 import { tool } from "../tool.ts";
-import { asObject, capped, cursor, limit, listed, page } from "./common.ts";
+import { asObject, capped, cursor, limit, listed, page, quoted } from "./common.ts";
 
 const PARTS = {
   stats: "/stats",
@@ -17,6 +17,7 @@ export const instanceOverview = tool({
   description:
     "A health summary of the HappyView instance: record counts by collection, whether ingest is connected and how far behind it is, running backfills, unresolved dead letters, and its release and any available update. Start here when asked how an instance is doing.",
   tier: "read",
+  untrusted: true,
   input: {},
   run: async ({ api }) => {
     const entries = Object.entries(PARTS);
@@ -40,7 +41,7 @@ export const instanceOverview = tool({
     const stats = asObject(data.stats);
     const release = asObject(data.release);
     const summary = [
-      `HappyView ${String(release.current ?? "release unknown")} at ${api.url}.`,
+      `HappyView ${quoted(release.current ?? "release unknown", 40)} at ${api.url}.`,
       typeof stats.total_records === "number" ? `${stats.total_records} records indexed.` : "",
       missing.length ? `Couldn't read: ${missing.join("; ")}.` : "",
     ]
@@ -62,7 +63,7 @@ export const instanceProjectGet = tool({
       const project = asObject(await api.send({ method: "GET", path: "/project" }));
       const drift = Array.isArray(project.drift) ? project.drift.length : 0;
       return {
-        summary: `Deployed from ${String(project.origin ?? "an unknown origin")} at ${String(project.deployed_at ?? "an unknown time")}; ${drift} drifted change${drift === 1 ? "" : "s"}.`,
+        summary: `Deployed from ${quoted(project.origin ?? "an unknown origin")} at ${quoted(project.deployed_at ?? "an unknown time")}; ${drift} drifted change${drift === 1 ? "" : "s"}.`,
         data: { project },
       };
     } catch (cause) {
@@ -143,6 +144,7 @@ export const metricsGet = tool({
   description:
     "Time series from the instance. scripts: how each script ran (calls, errors, and durations); name a trigger for one script's series. ingest: what it ingested, by collection and action. xrpc: how its XRPC methods were called. delivered: the records ingest was handed, by origin.",
   tier: "read",
+  untrusted: true,
   input: {
     kind: z.enum(["scripts", "ingest", "xrpc", "delivered"]).describe("Which metrics."),
     window: z.enum(["1h", "24h", "7d", "30d"]).default("24h").describe("How far back to look."),
@@ -194,6 +196,7 @@ export const labelersList = tool({
   title: "Labelers",
   description: "The labelers this instance subscribes to, with their status.",
   tier: "read",
+  untrusted: true,
   input: {},
   run: async ({ api }) => {
     const p = page(await api.send({ method: "GET", path: "/labelers" }), "labelers");
@@ -207,6 +210,7 @@ export const spacesList = tool({
   description:
     "The atproto spaces this instance holds. Only works when the instance's space inspector is turned on.",
   tier: "read",
+  untrusted: true,
   input: { cursor, limit: limit(50) },
   run: async ({ api }, args) => {
     const p = page(await api.send({ method: "GET", path: "/spaces", query: args }), "spaces");
@@ -220,6 +224,7 @@ export const spaceGet = tool({
   description:
     "One atproto space this instance holds. Only works when the space inspector is turned on.",
   tier: "read",
+  untrusted: true,
   input: { id: z.string().min(1).describe("The space's id, from spaces_list.") },
   run: async ({ api }, { id }) => {
     const space = asObject(await api.send({ method: "GET", path: `/spaces/${seg(id)}` }));

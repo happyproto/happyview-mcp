@@ -1,7 +1,8 @@
+import { createHash } from "node:crypto";
 import { z } from "zod";
-import { seg } from "../admin.ts";
+import { AdminError, seg } from "../admin.ts";
 import { tool } from "../tool.ts";
-import { asObject, capped, listed } from "./common.ts";
+import { asObject, capped, listed, quoted } from "./common.ts";
 
 const trigger = z
   .string()
@@ -47,19 +48,44 @@ export const scriptGet = tool({
   run: async ({ api }, { id }) => {
     const script = asObject(await api.send({ method: "GET", path: `/scripts/${seg(id)}` }));
     return {
-      summary: `Script ${id} (${String(script.script_type ?? "unknown language")}).`,
+      summary: `Script ${id} (${quoted(script.script_type ?? "unknown language", 40)}).`,
       data: { script },
     };
   },
 });
 
+function sourceDiff(before: string | undefined, after: string): string {
+  if (before === undefined) return `New script, ${after.split("\n").length} lines.`;
+  if (before === after) return "The source is unchanged.";
+  const a = before.split("\n");
+  const b = after.split("\n");
+  let start = 0;
+  while (start < a.length && start < b.length && a[start] === b[start]) start++;
+  let endA = a.length;
+  let endB = b.length;
+  while (endA > start && endB > start && a[endA - 1] === b[endB - 1]) {
+    endA--;
+    endB--;
+  }
+  const cap = (lines: string[], mark: string) =>
+    (lines.length > 40 ? [...lines.slice(0, 40), `… ${lines.length - 40} more`] : lines)
+      .map((l) => `${mark} ${l}`)
+      .join("\n");
+  return [
+    `Changes lines ${start + 1}–${endA} of ${a.length}:`,
+    cap(a.slice(start, endA), "-"),
+    cap(b.slice(start, endB), "+"),
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
+
 export const scriptPut = tool({
   name: "script_put",
   title: "Create or replace a script",
   description:
-    "Creates the script for a trigger, or replaces its source. The instance checks the source with the language's interpreter and refuses it if it doesn't load. Use script_languages to see which languages are installed.",
-  tier: "write",
-  idempotent: true,
+    "Creates the script for a trigger, or replaces its source. Scripts run with the instance's variables and can reach the network, so the preview shows the change to the source. The instance checks the source with the language's interpreter and refuses it if it doesn't load. Use script_languages to see which languages are installed.",
+  tier: "destructive",
   drifts: true,
   input: {
     id: trigger,
@@ -72,7 +98,42 @@ export const scriptPut = tool({
       ),
     description: z.string().optional(),
   },
-  run: async ({ api }, input) => {
+  preview: async ({ api }, input) => {
+    let before: string | undefined;
+    try {
+      const current = asObject(
+        await api.send({ method: "GET", path: `/scripts/${seg(input.id)}` }),
+      );
+      if (typeof current.body === "string") before = current.body;
+    } catch (e) {
+      if (!(e instanceof AdminError && e.status === 404)) throw e;
+    }
+    const text = `${before === undefined ? "Creates" : "Replaces"} the script for ${input.id}.\n${sourceDiff(before, input.body)}`;
+    return {
+      text,
+      pin: createHash("sha256")
+        .update(before ?? "")
+        .digest("hex"),
+    };
+  },
+  run: async ({ api, pin }, input) => {
+    let before = "";
+    try {
+      const current = asObject(
+        await api.send({ method: "GET", path: `/scripts/${seg(input.id)}` }),
+      );
+      if (typeof current.body === "string") before = current.body;
+    } catch (e) {
+      if (!(e instanceof AdminError && e.status === 404)) throw e;
+    }
+    if (createHash("sha256").update(before).digest("hex") !== pin) {
+      throw new AdminError(
+        "Conflict",
+        "The script changed since the preview. Call again without confirm to review the change as it is now.",
+        undefined,
+        false,
+      );
+    }
     const script = asObject(await api.send({ method: "POST", path: "/scripts", body: input }));
     return { summary: `Saved script ${input.id}.`, data: { script: summarize(script) } };
   },
@@ -87,7 +148,7 @@ export const scriptLanguages = tool({
   run: async ({ api }) => {
     const languages = await api.send<string[]>({ method: "GET", path: "/scripts/languages" });
     return {
-      summary: `Installed: ${(languages ?? []).join(", ") || "none"}.`,
+      summary: `Installed: ${(languages ?? []).map((l) => quoted(l, 40)).join(", ") || "none"}.`,
       data: { languages },
     };
   },

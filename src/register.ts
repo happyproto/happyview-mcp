@@ -21,6 +21,12 @@ export interface RegisterOptions<C extends Api = AdminClient> {
   audit?: Audit;
   /** A prefix for every tool name, for a server that composes these tools beside its own. */
   prefix?: string;
+  /**
+   * When the client can't ask the person, hand the agent a preview and a
+   * confirm token instead of refusing. The agent can pass the token back
+   * itself, so this is a pause for the agent, not the person's consent.
+   */
+  confirmInChat?: boolean;
 }
 
 const MAX_TEXT = 60_000;
@@ -58,14 +64,16 @@ export function registerTools<C extends Api = AdminClient>(
     const input = {
       ...(options.scope?.input ?? {}),
       ...t.input,
-      ...(t.tier === "destructive" ? CONFIRM : {}),
+      ...(t.tier === "destructive" && options.confirmInChat ? CONFIRM : {}),
     };
     const description = [
       t.description,
       t.untrusted ? UNTRUSTED_NOTE : "",
-      t.tier === "destructive"
-        ? "This can't be undone. The first call returns a preview and a confirm token; show the preview to the person, and call again with the token only if they agree."
-        : "",
+      t.tier !== "destructive"
+        ? ""
+        : options.confirmInChat
+          ? "This can't be undone. The person is asked to confirm first; when the client can't ask, the first call returns a preview and a confirm token, so show the preview to the person and call again with the token only if they agree."
+          : "This can't be undone. The person is asked to confirm it first.",
       options.scope?.describe ?? "",
     ]
       .filter((s) => s !== "")
@@ -117,9 +125,12 @@ export function registerTools<C extends Api = AdminClient>(
               }
               ctx.pin = redeemed.pin;
             } else {
+              const drift =
+                t.drifts && api instanceof AdminClient ? await driftWarning(api) : undefined;
               const shown = await t.preview!(ctx, rest as never);
-              const { text: preview, pin } =
+              const { text, pin } =
                 typeof shown === "string" ? { text: shown, pin: undefined } : shown;
+              const preview = drift ? `${text} ${drift}` : text;
               const asked = await askPerson(server, `${t.title} on ${target}: ${preview}`);
               if (asked === "declined") {
                 await report("declined");
@@ -128,7 +139,22 @@ export function registerTools<C extends Api = AdminClient>(
                   preview,
                 });
               }
+              if (asked === "failed") {
+                await report("declined");
+                return result("Asking the person failed, so nothing was changed.", {
+                  status: "declined",
+                  preview,
+                });
+              }
               if (asked === "unsupported") {
+                if (!options.confirmInChat) {
+                  throw new AdminError(
+                    "ConfirmationUnavailable",
+                    "This MCP client can't ask the person to confirm, so changes that can't be undone are refused. Use a client that supports elicitation, or start the server with --confirm-in-chat.",
+                    undefined,
+                    false,
+                  );
+                }
                 await report("confirmation_required");
                 return result(
                   `Not done yet. Show the person this preview, and call ${name} again with confirm set to the token only if they agree: ${preview}`,
@@ -143,7 +169,7 @@ export function registerTools<C extends Api = AdminClient>(
             }
           }
           const warnings: string[] = [];
-          if (t.drifts && api instanceof AdminClient) {
+          if (t.drifts && t.tier !== "destructive" && api instanceof AdminClient) {
             const warning = await driftWarning(api);
             if (warning) warnings.push(warning);
           }
@@ -174,7 +200,7 @@ export function registerTools<C extends Api = AdminClient>(
 async function askPerson(
   server: McpServer,
   message: string,
-): Promise<"accepted" | "declined" | "unsupported"> {
+): Promise<"accepted" | "declined" | "unsupported" | "failed"> {
   const caps = server.server.getClientCapabilities();
   if (!caps?.elicitation) return "unsupported";
   try {
@@ -190,7 +216,7 @@ async function askPerson(
     });
     return answer.action === "accept" && answer.content?.proceed === true ? "accepted" : "declined";
   } catch {
-    return "unsupported";
+    return "failed";
   }
 }
 

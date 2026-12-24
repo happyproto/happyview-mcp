@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AdminClient, AdminError, errorFrom, Limiter, normalizeUrl } from "../src/admin.ts";
+import { AdminClient, AdminError, errorFrom, Limiter, normalizeUrl, seg } from "../src/admin.ts";
 import { apiKeyCredentials } from "../src/credentials.ts";
 import { fakeInstance } from "./fake.ts";
 
@@ -125,6 +125,24 @@ describe("normalizeUrl", () => {
 
   it("refuses other schemes", () => {
     expect(() => normalizeUrl("ftp://x")).toThrow();
+  });
+
+  it("allows http only to this machine, unless told otherwise", () => {
+    expect(normalizeUrl("http://127.0.0.1:5351")).toBe("http://127.0.0.1:5351");
+    expect(normalizeUrl("http://localhost:5351")).toBe("http://localhost:5351");
+    expect(normalizeUrl("http://[::1]:5351")).toBe("http://[::1]:5351");
+    expect(() => normalizeUrl("http://hv.example.com")).toThrow(/--insecure/);
+    expect(normalizeUrl("http://hv.example.com", true)).toBe("http://hv.example.com");
+  });
+});
+
+describe("seg", () => {
+  it("encodes one path segment", () => {
+    expect(seg("xrpc.query:a/b")).toBe("xrpc.query%3Aa%2Fb");
+  });
+
+  it("refuses ids a URL parser would resolve away", () => {
+    for (const id of [".", "..", ""]) expect(() => seg(id), id).toThrow(AdminError);
   });
 });
 

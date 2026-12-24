@@ -2,8 +2,9 @@ import type { Tool } from "../tool.ts";
 import {
   deadLetterDismiss,
   deadLetterGet,
+  deadLetterRetry,
   deadLettersList,
-  deadLettersRetry,
+  deadLettersRetryAll,
 } from "./deadLetters.ts";
 import {
   eventsList,
@@ -69,7 +70,8 @@ export const HAPPYVIEW_TOOLS: readonly Tool[] = [
   pluginReload,
   backfillStart,
   jobControl,
-  deadLettersRetry,
+  deadLetterRetry,
+  deadLettersRetryAll,
   lexiconDelete,
   networkLexiconRemove,
   recordDelete,

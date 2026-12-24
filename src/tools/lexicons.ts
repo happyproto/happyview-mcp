@@ -32,6 +32,7 @@ export const lexiconsList = tool({
   description:
     "The lexicons this instance holds: records it indexes, and the queries and procedures it serves. Filter by a search term, type, or whether records are indexed.",
   tier: "read",
+  untrusted: true,
   input: {
     q: z.string().optional().describe("Search lexicon ids."),
     type: z.enum(["record", "query", "procedure", "space", "definitions"]).optional(),
@@ -62,6 +63,7 @@ export const lexiconGet = tool({
   title: "Lexicon",
   description: "One lexicon: its schema, settings, revision, and how many records it holds.",
   tier: "read",
+  untrusted: true,
   input: { id: nsid },
   run: async ({ api }, { id }) => {
     const [lexicon, count] = await Promise.all([
@@ -81,6 +83,7 @@ export const networkLexiconsList = tool({
   description:
     "Lexicons this instance follows from the network: schemas published by their authority, rather than uploaded here.",
   tier: "read",
+  untrusted: true,
   input: {},
   run: async ({ api }) => {
     const p = page(

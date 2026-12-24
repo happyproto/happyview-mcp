@@ -46,6 +46,19 @@ export function listed(what: string, p: Page): string {
   return `${n} ${what}${n === 1 ? "" : "s"}.${more}`;
 }
 
+/**
+ * Text from outside the instance's admins (a plugin manifest, a record), made
+ * safe to put in a sentence: one line, capped, and in quotes, so it reads as
+ * data rather than as part of the message around it.
+ */
+export function quoted(value: unknown, max = 80): string {
+  const line = String(value ?? "")
+    .replace(/\p{Cc}|[\u2028\u2029]/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return JSON.stringify(line.length > max ? `${line.slice(0, max - 1)}…` : line);
+}
+
 /** Only the named fields of `o`, so a field an instance adds later isn't shown until it's reviewed. */
 export function pick(o: Record<string, unknown>, keys: readonly string[]): Record<string, unknown> {
   return Object.fromEntries(keys.filter((k) => o[k] !== undefined).map((k) => [k, o[k]]));

@@ -1,7 +1,7 @@
 import { z } from "zod";
-import { AdminError, seg } from "../admin.ts";
+import { type AdminClient, AdminError, seg } from "../admin.ts";
 import { tool } from "../tool.ts";
-import { asObject, cursor, limit, listed, nsid, page } from "./common.ts";
+import { asObject, cursor, limit, listed, nsid, page, quoted } from "./common.ts";
 
 const id = z.string().min(1).describe("The dead letter's id, from dead_letters_list.");
 
@@ -49,36 +49,56 @@ export const deadLetterGet = tool({
   },
 });
 
-export const deadLettersRetry = tool({
-  name: "dead_letters_retry",
-  title: "Retry dead letters",
+const reindex = z
+  .boolean()
+  .default(false)
+  .describe("Fetch the record fresh from its PDS before running the script (record events only).");
+
+export const deadLetterRetry = tool({
+  name: "dead_letter_retry",
+  title: "Retry a dead letter",
   description:
-    "Runs the script again for dead letters: one by id, or every unresolved one, optionally in one collection. With reindex, fetches the record fresh from its PDS first (record events only). Fix the script before retrying.",
+    "Runs the script again for one dead letter. With reindex, fetches the record fresh from its PDS first. Fix the script before retrying.",
   tier: "write",
-  input: {
-    id: id.optional().describe("One dead letter. Leave it out to retry every unresolved one."),
-    collection: nsid.optional().describe("With no id: only this collection's dead letters."),
-    reindex: z
-      .boolean()
-      .default(false)
-      .describe("Fetch the record fresh from its PDS before running the script."),
+  input: { id, reindex },
+  run: async ({ api }, { id: one, reindex: fresh }) => {
+    const verb = fresh ? "reindex" : "retry";
+    const answer = await api.send({ method: "POST", path: `/dead-letters/${seg(one)}/${verb}` });
+    return { summary: `Asked to ${verb} dead letter ${one}.`, data: { id: one, answer } };
   },
-  run: async ({ api }, { id: one, collection, reindex }) => {
-    const verb = reindex ? "reindex" : "retry";
-    if (one) {
-      if (collection) {
-        throw new AdminError(
-          "InvalidRequest",
-          "Give either id or collection, not both.",
-          undefined,
-          false,
-        );
-      }
-      const answer = await api.send({
-        method: "POST",
-        path: `/dead-letters/${seg(one)}/${verb}`,
-      });
-      return { summary: `Asked to ${verb} dead letter ${one}.`, data: { id: one, answer } };
+});
+
+async function unresolved(api: AdminClient, collection: string | undefined) {
+  const counted = asObject(
+    await api.send({ method: "GET", path: "/dead-letters/count", query: { collection } }),
+  );
+  return typeof counted.count === "number" ? counted.count : undefined;
+}
+
+export const deadLettersRetryAll = tool({
+  name: "dead_letters_retry_all",
+  title: "Retry every dead letter",
+  description:
+    "Runs the script again for every unresolved dead letter, optionally in one collection. Each retry runs the script with the instance's variables, so the preview gives the count first. Fix the script before retrying.",
+  tier: "destructive",
+  input: { collection: nsid.optional().describe("Only this collection's dead letters."), reindex },
+  preview: async ({ api }, { collection, reindex: fresh }) => {
+    const count = await unresolved(api, collection);
+    return {
+      text: `${fresh ? "Reindexes and retries" : "Retries"} ${count ?? "every"} unresolved dead letter${count === 1 ? "" : "s"}${collection ? ` in ${collection}` : ""}.`,
+      pin: count,
+    };
+  },
+  run: async ({ api, pin }, { collection, reindex: fresh }) => {
+    const verb = fresh ? "reindex" : "retry";
+    const count = await unresolved(api, collection);
+    if (typeof pin === "number" && typeof count === "number" && count > pin) {
+      throw new AdminError(
+        "Conflict",
+        `There are ${count} unresolved dead letters now, more than the ${pin} previewed. Call again without confirm to review.`,
+        undefined,
+        false,
+      );
     }
     const answer = asObject(
       await api.send({
@@ -106,7 +126,7 @@ export const deadLetterDismiss = tool({
     try {
       const d = asObject(await api.send({ method: "GET", path: `/dead-letters/${seg(args.id)}` }));
       const trigger = d.trigger_id ?? d.lexicon_id ?? d.collection;
-      what = trigger ? ` (${String(trigger)})` : "";
+      what = trigger ? ` (${quoted(trigger)})` : "";
     } catch {}
     return `Dismisses dead letter ${args.id}${what}; its event won't be processed.`;
   },

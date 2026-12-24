@@ -14,6 +14,11 @@ Usage: happyview-mcp [--url <url>] [--allow-writes] [--allow-destructive] [--aud
   --allow-writes        Offer tools that change things but can be undone.
   --allow-destructive   Also offer tools that can't be undone. Each asks the person first.
   --audit-log <path>    Append one JSON line per write or destructive call.
+  --confirm-in-chat     When the MCP client can't ask the person to confirm, let
+                        destructive tools answer a preview and a confirm token
+                        instead of refusing. The agent can send the token back
+                        itself: this is a pause, not the person's consent.
+  --insecure            Allow an http:// URL other than localhost.
 
 The admin API key comes from HAPPYVIEW_API_KEY (HPY_HV_API_KEY also works).
 Without --allow-writes, the server only reads.
@@ -36,6 +41,8 @@ async function main() {
       "allow-writes": { type: "boolean" },
       "allow-destructive": { type: "boolean" },
       "audit-log": { type: "string" },
+      "confirm-in-chat": { type: "boolean" },
+      insecure: { type: "boolean" },
       help: { type: "boolean", short: "h" },
       version: { type: "boolean" },
     },
@@ -49,10 +56,15 @@ async function main() {
   if (!url) throw new Error("Set the instance's URL with --url or HAPPYVIEW_URL.");
   if (!key) throw new Error("Set an admin API key in HAPPYVIEW_API_KEY.");
 
-  const admin = new AdminClient({ url, credentials: apiKeyCredentials(key) });
+  const admin = new AdminClient({
+    url,
+    credentials: apiKeyCredentials(key),
+    ...(values.insecure ? { insecure: true } : {}),
+  });
   const server = createHappyViewServer({
     admin,
     tiers: tiersFor(values),
+    ...(values["confirm-in-chat"] ? { confirmInChat: true } : {}),
     ...(values["audit-log"] ? { audit: fileAudit(values["audit-log"]) } : {}),
   });
   await server.connect(new StdioServerTransport());

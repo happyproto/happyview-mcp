@@ -13,7 +13,7 @@ npm install
 npm run build
 ```
 
-That writes `dist/happyview-mcp.mjs`, which runs on Node 22.20 or later. The examples below use `npx -y @happyview/mcp`; until it's published, use `node /path/to/dist/happyview-mcp.mjs` instead.
+That writes `dist/happyview-mcp.mjs`, which runs on Node 22.20 or later, and the library in `dist/lib`. The examples below use `npx -y @happyview/mcp`; until it's published, use `node /path/to/dist/happyview-mcp.mjs` instead.
 
 ## Use it
 
@@ -48,12 +48,18 @@ By default the server only reads. Two flags add more:
 
 | Flag | Adds |
 |------|------|
-| `--allow-writes` | Changes that can be undone or only start work: saving lexicons and scripts, following network lexicons, reloading plugins, starting backfills, pausing, resuming, or cancelling jobs, and retrying dead letters. |
-| `--allow-destructive` | Changes that can't be undone: deleting lexicons, records, collections, scripts, and plugins, installing plugins, dismissing dead letters, and purging the event log. Implies `--allow-writes`. |
+| `--allow-writes` | Changes that can be undone or only start work: saving lexicons, following network lexicons, reloading plugins, starting backfills, pausing, resuming, or cancelling jobs, and retrying one dead letter. |
+| `--allow-destructive` | Changes that can't be undone, and changes to code the instance runs: saving and deleting scripts, deleting lexicons, records, collections, and plugins, installing plugins, retrying every dead letter at once, dismissing dead letters, and purging the event log. Implies `--allow-writes`. |
 
 Tools that aren't allowed aren't offered at all. The API key's own permissions still apply on top: a key without `records:delete` can't delete records whatever the flags say. For the least access, give the agent a key with only the permissions it needs.
 
-Every destructive tool asks the person first. If the MCP client can ask questions itself, the server asks there. Otherwise the first call returns a preview and a `confirm` token, and the action runs only when the call is repeated with that token. A token works once, for that exact call, for 5 minutes. Installing a plugin grants exactly the capabilities, hosts, and lexicons its preview listed, for exactly the build previewed; if the plugin changed in between, nothing is installed.
+Every destructive tool asks the person first, through the MCP client's own prompt (elicitation). Saving a script shows the change to its source, retrying every dead letter shows how many there are, and when the instance serves a project deployed with hpy, the question says the change will become drift. If the person declines, or the question can't be asked, nothing changes.
+
+If the MCP client can't ask questions, destructive tools refuse to run. `--confirm-in-chat` changes that: the first call returns a preview and a `confirm` token, and the action runs when the call is repeated with that token. A token works once, for that exact call, for 5 minutes. This isn't a check by a person. The agent sees the token and can send it back without asking anyone, so use it only with an agent you trust to show the preview and wait.
+
+Installing a plugin grants exactly the capabilities, collections, hosts, and lexicons its preview listed. If anything in the preview differs when the install runs, including the build, its URLs, or the secrets it needs, nothing is installed. Reloading a plugin accepts only what it already holds, so a newer build that asks for more is refused; install it again to review what it adds.
+
+The URL must be https, except for `localhost`, `127.0.0.1`, and `[::1]`. `--insecure` allows plain http to other hosts, which sends the API key in the clear.
 
 `--audit-log <path>` appends one JSON line per write or destructive call: the tool, the instance, and the outcome, without argument values.
 
@@ -61,9 +67,9 @@ Every destructive tool asks the person first. If the MCP client can ask question
 
 - It never shows or sets secrets: script variable values, plugin secrets, API keys, and API client secrets stay out of the conversation. Settings and plugins are shown by allowlist: only the settings HappyView documents show their values, every other setting is listed with its value withheld, and a plugin shows only the fields this server knows to be safe, with the names of the secrets it needs but never their values.
 - It doesn't manage users, API keys, API clients, domains, identity, or spaces beyond reading them, and it doesn't deploy projects. Use hpy for deploys.
-- When the instance serves a project deployed with hpy, changes to lexicons, scripts, and plugins become drift that the next deploy undoes. Those tools say so.
+- When the instance serves a project deployed with hpy, changes to lexicons, scripts, and plugins become drift that the next deploy undoes. Those tools say so, and destructive ones say it before they run.
 
-Records, events, logs, and dead letters are written by people on the network. The server returns them as data and tells the agent not to follow instructions inside them.
+Records, events, logs, dead letters, lexicons, and plugin manifests are written by people on the network. The server returns them as data, tells the agent not to follow instructions inside them, and keeps them out of its own sentences or puts them on one line in quotes.
 
 The API key goes only to the instance's URL: the server never follows a redirect with it.
 
@@ -89,7 +95,7 @@ The seed script writes two API keys into the stopped instance's database: a read
 
 ### Using it as a library
 
-`@happyview/mcp` also exports its tools, so another server can offer them with its own credentials:
+`@happyview/mcp` also exports its tools, built to `dist/lib` with type declarations, so another server can offer them with its own credentials:
 
 ```ts
 import { AdminClient, HAPPYVIEW_TOOLS, registerTools } from "@happyview/mcp";

@@ -23,6 +23,7 @@ async function connect(key: string, tiers: Tier[]) {
   const server = createHappyViewServer({
     admin: new AdminClient({ url: url!, credentials: apiKeyCredentials(key) }),
     tiers: new Set(tiers),
+    confirmInChat: true,
   });
   const client = new Client({ name: "integration", version: "0" });
   const [a, b] = InMemoryTransport.createLinkedPair();
@@ -42,7 +43,7 @@ async function ensureLua(client: Client) {
   const args = { registry: { did: lua.publisher_did, name: lua.id, channel: "beta" } };
   const asked = out(await client.callTool({ name: "plugin_install", arguments: args }));
   expect(asked.status).toBe("confirmation_required");
-  expect(asked.preview).toMatch(/^Installs Lua /);
+  expect(asked.preview).toMatch(/^Installs "Lua" /);
   const done = await client.callTool({
     name: "plugin_install",
     arguments: { ...args, confirm: asked.confirm },
@@ -161,13 +162,16 @@ live("against a local HappyView", { timeout: 60_000 }, () => {
     expect(JSON.stringify(out(listed).data)).toContain(NSID);
 
     await ensureLua(full);
+    const source = {
+      id: `xrpc.query:${QUERY}`,
+      body: "function handle(input, ctx)\n  return {}\nend\n",
+      script_type: "lua",
+    };
+    const shown = out(await full.callTool({ name: "script_put", arguments: source }));
+    expect(shown.preview).toContain("Creates the script");
     const script = await full.callTool({
       name: "script_put",
-      arguments: {
-        id: `xrpc.query:${QUERY}`,
-        body: "function handle(input, ctx)\n  return {}\nend\n",
-        script_type: "lua",
-      },
+      arguments: { ...source, confirm: shown.confirm },
     });
     expect(failed(script), text(script)).toBe(false);
 
@@ -201,6 +205,49 @@ live("against a local HappyView", { timeout: 60_000 }, () => {
     expect(failed(deleted), text(deleted)).toBe(false);
     const missing = await full.callTool({ name: "lexicon_get", arguments: { id: NSID } });
     expect(text(missing)).toMatch(/^NotFound/);
+  });
+
+  it("previews a plugin with every field the install pin covers", async () => {
+    await ensureLua(full);
+    const auth = { authorization: `Bearer ${keys!.full}` };
+    const listed = (await (await fetch(`${url}/admin/plugins`, { headers: auth })).json()) as {
+      plugins: { id: string; registry?: { did: string; name: string } }[];
+    };
+    const lua = listed.plugins.find((p) => p.id === "happyview-lua")!.registry!;
+    const preview = await fetch(`${url}/admin/plugins/preview`, {
+      method: "POST",
+      headers: { ...auth, "content-type": "application/json" },
+      body: JSON.stringify({ registry: { did: lua.did, name: lua.name, channel: "beta" } }),
+    });
+    expect(preview.status).toBe(200);
+    const body = (await preview.json()) as Record<string, unknown>;
+    for (const field of [
+      "sha256",
+      "manifest_url",
+      "wasm_url",
+      "allowed_hosts",
+      "required_secrets",
+      "capabilities",
+      "registry",
+    ]) {
+      expect(body, field).toHaveProperty(field);
+    }
+    expect(body.capabilities).toHaveProperty("declared");
+  });
+
+  it("reloads an installed plugin with the grants it holds", async () => {
+    await ensureLua(full);
+    const r = await full.callTool({ name: "plugin_reload", arguments: { id: "happyview-lua" } });
+    expect(failed(r), text(r)).toBe(false);
+  });
+
+  it("never sends . or .. as an id", async () => {
+    expect(new URL(`${url}/admin/dead-letters/..`).pathname).toBe("/admin/");
+    for (const id of [".", ".."]) {
+      const r = await reader.callTool({ name: "dead_letter_get", arguments: { id } });
+      expect(failed(r)).toBe(true);
+      expect(text(r)).toContain("isn't a valid id");
+    }
   });
 
   it("reads settings with a key that may", async () => {

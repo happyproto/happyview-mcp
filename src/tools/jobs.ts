@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { AdminError, seg } from "../admin.ts";
 import { tool } from "../tool.ts";
-import { asObject, cursor, dir, limit, listed, nsid, page } from "./common.ts";
+import { asObject, cursor, dir, limit, listed, nsid, page, quoted } from "./common.ts";
 
 const jobId = z.string().min(1).describe("The job's id, from jobs_list.");
 
@@ -11,6 +11,7 @@ export const jobsList = tool({
   description:
     "Background jobs on the instance, backfills included, newest first: scheduled scripts, deletes, backfills, and the like, with their status and progress.",
   tier: "read",
+  untrusted: true,
   input: {
     status: z
       .string()
@@ -40,10 +41,11 @@ export const jobGet = tool({
   description:
     "One job: its status, progress, error, and, for a backfill, its stage and repo counts.",
   tier: "read",
+  untrusted: true,
   input: { id: jobId },
   run: async ({ api }, { id }) => {
     const job = asObject(await api.send({ method: "GET", path: `/jobs/${seg(id)}` }));
-    return { summary: `Job ${id}: ${String(job.status ?? "status unknown")}.`, data: { job } };
+    return { summary: `Job ${id}: ${quoted(job.status ?? "status unknown", 40)}.`, data: { job } };
   },
 });
 
@@ -66,6 +68,7 @@ export const backfillGet = tool({
   description:
     "Why a backfill's repos failed: failure counts by kind, a page of failed repos, and which PDSes they were on. Use job_get for the backfill's progress.",
   tier: "read",
+  untrusted: true,
   input: {
     id: jobId,
     kind: z.string().optional().describe("Only failures of this kind, such as timeout."),
@@ -111,7 +114,7 @@ export const backfillStart = tool({
     }
     const job = asObject(await api.send({ method: "POST", path: "/backfill", body }));
     return {
-      summary: `Started backfill ${String(job.id ?? "")}. Follow it with job_get.`,
+      summary: `Started backfill ${quoted(job.id ?? "", 64)}. Follow it with job_get.`,
       data: { job },
     };
   },
@@ -141,7 +144,7 @@ export const jobControl = tool({
         }),
       );
       return {
-        summary: `Started backfill ${String(job.id ?? "")} for the failed repos.`,
+        summary: `Started backfill ${quoted(job.id ?? "", 64)} for the failed repos.`,
         data: { job },
       };
     }

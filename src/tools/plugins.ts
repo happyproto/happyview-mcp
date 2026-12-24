@@ -1,7 +1,8 @@
+import { createHash } from "node:crypto";
 import { z } from "zod";
 import { type AdminClient, AdminError, seg } from "../admin.ts";
 import { tool } from "../tool.ts";
-import { asObject, capped, listed, pick } from "./common.ts";
+import { asObject, capped, listed, pick, quoted } from "./common.ts";
 
 const origin = {
   url: z.string().url().optional().describe("The plugin's manifest URL. Give this or registry."),
@@ -21,7 +22,6 @@ const origin = {
 interface Entry {
   name: string;
   risk?: string;
-  description?: string;
   collections?: string[];
   hosts?: string[];
 }
@@ -31,16 +31,59 @@ interface Preview {
   name: string;
   version: string;
   sha256: string;
+  manifest_url?: string;
+  wasm_url?: string;
   allowed_hosts?: string[];
-  required_secrets?: { name?: string; key?: string }[];
+  required_secrets?: { key?: string; name?: string }[];
   capabilities?: { declared?: Entry[] };
   lexicons?: { id: string }[];
-  registry?: { version: string };
+  registry?: { did?: string; name?: string; version: string };
+  plugin_type?: string;
+  auth_type?: string;
+  dependencies?: unknown[];
 }
 
-/** What identifies the exact build a preview showed: a registry version, or a URL plugin's hash. */
-const buildOf = (p: Preview) =>
-  p.registry ? `version ${p.registry.version}` : `sha256 ${p.sha256}`;
+const strings = (v: unknown): string[] =>
+  Array.isArray(v) ? v.filter((x): x is string => typeof x === "string").sort() : [];
+
+/**
+ * Everything a preview says the plugin is and would be granted, in a stable
+ * order. The install goes ahead only if a second preview says exactly this.
+ */
+function reviewed(p: Preview) {
+  return {
+    id: p.id,
+    version: p.version,
+    sha256: p.sha256,
+    manifest_url: p.manifest_url ?? null,
+    wasm_url: p.wasm_url ?? null,
+    registry_version: p.registry?.version ?? null,
+    plugin_type: p.plugin_type ?? null,
+    auth_type: p.auth_type ?? null,
+    dependencies: p.dependencies ?? [],
+    allowed_hosts: strings(p.allowed_hosts),
+    capabilities: (p.capabilities?.declared ?? [])
+      .map((c) => ({
+        name: c.name,
+        risk: c.risk ?? null,
+        collections: strings(c.collections),
+        hosts: strings(c.hosts),
+      }))
+      .sort((x, y) => x.name.localeCompare(y.name)),
+    lexicons: strings((p.lexicons ?? []).map((l) => l.id)),
+    required_secrets: strings((p.required_secrets ?? []).map((r) => r.key)),
+  };
+}
+
+const digest = (p: Preview) =>
+  createHash("sha256")
+    .update(JSON.stringify(reviewed(p)))
+    .digest("hex");
+
+interface Pin {
+  digest: string;
+  grants: ReturnType<typeof grants>;
+}
 
 async function preview(api: AdminClient, body: Record<string, unknown>): Promise<Preview> {
   if (!body.url === !body.registry) {
@@ -54,36 +97,39 @@ async function preview(api: AdminClient, body: Record<string, unknown>): Promise
   return api.send<Preview>({ method: "POST", path: "/plugins/preview", body });
 }
 
+/** What installing grants, built only from the preview's structured fields. */
 function grants(p: Preview) {
-  const declared = p.capabilities?.declared ?? [];
+  const r = reviewed(p);
   const collections: Record<string, string[]> = {};
-  for (const c of declared) if (c.collections?.length) collections[c.name] = c.collections;
+  for (const c of r.capabilities) if (c.collections.length) collections[c.name] = c.collections;
   return {
-    accepted_capabilities: declared.map((c) => c.name),
+    accepted_capabilities: r.capabilities.map((c) => c.name),
     accepted_collections: collections,
-    accepted_hosts: p.allowed_hosts ?? [],
-    accepted_lexicons: (p.lexicons ?? []).map((l) => l.id),
+    accepted_hosts: r.allowed_hosts,
+    accepted_lexicons: r.lexicons,
   };
 }
 
 function describe(p: Preview): string {
-  const declared = p.capabilities?.declared ?? [];
-  const caps = declared.length
-    ? declared
+  const r = reviewed(p);
+  const caps = r.capabilities.length
+    ? r.capabilities
         .map((c) => {
-          const reach = [...(c.collections ?? []), ...(c.hosts ?? [])];
-          return `${c.name}${c.risk ? ` (${c.risk} risk)` : ""}${reach.length ? ` on ${reach.join(", ")}` : ""}`;
+          const reach = [...c.collections, ...c.hosts].map((x) => quoted(x));
+          return `${quoted(c.name)}${c.risk ? ` (${quoted(c.risk, 16)} risk)` : ""}${reach.length ? ` on ${reach.join(", ")}` : ""}`;
         })
         .join("; ")
     : "none";
-  const secrets = (p.required_secrets ?? []).map((s) => s.name ?? s.key).filter(Boolean);
-  const lexicons = (p.lexicons ?? []).map((l) => l.id);
   return [
-    `Installs ${p.name} ${p.version} (${p.id}, sha256 ${p.sha256.slice(0, 12)}…).`,
+    `Installs ${quoted(p.name)} version ${quoted(p.version, 40)} (id ${quoted(p.id)}, sha256 ${quoted(p.sha256.slice(0, 12), 16)}).`,
     `Capabilities granted: ${caps}.`,
-    p.allowed_hosts?.length ? `Network hosts: ${p.allowed_hosts.join(", ")}.` : "",
-    lexicons.length ? `Lexicons it adds: ${lexicons.join(", ")}.` : "",
-    secrets.length ? `It needs secrets set afterwards: ${secrets.join(", ")}.` : "",
+    r.allowed_hosts.length
+      ? `Network hosts: ${r.allowed_hosts.map((h) => quoted(h)).join(", ")}.`
+      : "",
+    r.lexicons.length ? `Lexicons it adds: ${r.lexicons.map((l) => quoted(l)).join(", ")}.` : "",
+    r.required_secrets.length
+      ? `It needs secrets set afterwards: ${r.required_secrets.map((k) => quoted(k)).join(", ")}.`
+      : "",
   ]
     .filter(Boolean)
     .join(" ");
@@ -145,6 +191,7 @@ export const pluginsList = tool({
   description:
     "The plugins installed on the instance: version, type, where each came from, and the capabilities it holds.",
   tier: "read",
+  untrusted: true,
   input: {},
   run: async ({ api }) => {
     const answer = asObject(await api.send({ method: "GET", path: "/plugins" }));
@@ -160,6 +207,7 @@ export const pluginsAvailable = tool({
   description:
     "The official plugins this instance can install from the registry, with their type and the versions each channel offers. Interpreters (Lua, JavaScript, TypeScript) are plugins: a script's language needs its interpreter installed.",
   tier: "read",
+  untrusted: true,
   input: {},
   run: async ({ api }) => {
     const answer = asObject(await api.send({ method: "GET", path: "/plugins/official" }));
@@ -183,20 +231,22 @@ export const pluginInstall = tool({
   name: "plugin_install",
   title: "Install a plugin",
   description:
-    "Installs a plugin from a manifest URL or the plugin registry. The preview lists every capability, collection, host, and lexicon the plugin would be granted; installing grants exactly those, for exactly the build previewed.",
+    "Installs a plugin from a manifest URL or the plugin registry. The preview lists every capability, collection, host, lexicon, and secret the plugin would get; installing grants exactly those, and only if the plugin still matches the preview in every respect.",
   tier: "destructive",
   drifts: true,
   input: origin,
   preview: async ({ api }, body) => {
     const seen = await preview(api, body);
-    return { text: describe(seen), pin: buildOf(seen) };
+    const pin: Pin = { digest: digest(seen), grants: grants(seen) };
+    return { text: describe(seen), pin };
   },
   run: async ({ api, pin }, body) => {
+    const shown = pin as Pin;
     const seen = await preview(api, body);
-    if (buildOf(seen) !== pin) {
+    if (digest(seen) !== shown.digest) {
       throw new AdminError(
         "Conflict",
-        "The plugin's build changed since the preview. Call again without confirm to review the new build.",
+        "The plugin no longer matches the preview. Call again without confirm to review it as it is now.",
         undefined,
         false,
       );
@@ -209,12 +259,12 @@ export const pluginInstall = tool({
           ...(body.registry
             ? { registry: { ...body.registry, expected_version: seen.registry?.version } }
             : { url: body.url, sha256: seen.sha256 }),
-          ...grants(seen),
+          ...shown.grants,
         },
       }),
     );
     return {
-      summary: `Installed ${seen.name} ${seen.version}.`,
+      summary: `Installed plugin ${quoted(seen.id)}.`,
       data: { plugin: pluginSummary(plugin) },
     };
   },
@@ -228,9 +278,48 @@ export const pluginReload = tool({
   tier: "write",
   input: { id: z.string().min(1).describe("The plugin's id, from plugins_list.") },
   run: async ({ api }, { id }) => {
-    const plugin = asObject(await api.send({ method: "POST", path: `/plugins/${seg(id)}/reload` }));
+    const listed = asObject(await api.send({ method: "GET", path: "/plugins" }));
+    const installed = (Array.isArray(listed.plugins) ? listed.plugins : [])
+      .map(asObject)
+      .find((p) => p.id === id);
+    if (!installed)
+      throw new AdminError("NotFound", `No plugin ${quoted(id)} is installed.`, 404, false);
+    const declared = (
+      Array.isArray(asObject(installed.capabilities).declared)
+        ? (asObject(installed.capabilities).declared as unknown[])
+        : []
+    ).map(asObject);
+    const collections: Record<string, string[]> = {};
+    for (const c of declared) {
+      const cs = strings(c.collections);
+      if (typeof c.name === "string" && cs.length) collections[c.name] = cs;
+    }
+    const shipped = Array.isArray(installed.shipped_lexicons)
+      ? installed.shipped_lexicons
+      : Array.isArray(installed.lexicons)
+        ? installed.lexicons
+        : [];
+    const plugin = asObject(
+      await api.send({
+        method: "POST",
+        path: `/plugins/${seg(id)}/reload`,
+        body: {
+          accepted_capabilities: strings(declared.map((c) => c.name)),
+          accepted_collections: collections,
+          accepted_hosts: [
+            ...new Set([
+              ...strings(installed.allowed_hosts),
+              ...declared.flatMap((c) => strings(c.hosts)),
+            ]),
+          ].sort(),
+          accepted_lexicons: strings(
+            shipped.map((l) => (typeof l === "string" ? l : asObject(l).id)),
+          ),
+        },
+      }),
+    );
     return {
-      summary: `Reloaded ${id}${plugin.version ? ` at ${String(plugin.version)}` : ""}.`,
+      summary: `Reloaded plugin ${quoted(id)}.`,
       data: { plugin: pluginSummary(plugin) },
     };
   },

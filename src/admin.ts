@@ -88,7 +88,18 @@ export const everywhere = new Limiter(4);
 const MAX_RETRY_AFTER_SECS = 10;
 const TIMEOUT_MS = 30_000;
 
-export const seg = (s: string) => encodeURIComponent(s);
+/** One path segment. `.` and `..` are refused: a URL parser would resolve them away. */
+export const seg = (s: string) => {
+  if (s === "." || s === ".." || s === "") {
+    throw new AdminError(
+      "InvalidRequest",
+      `${JSON.stringify(s)} isn't a valid id.`,
+      undefined,
+      false,
+    );
+  }
+  return encodeURIComponent(s);
+};
 
 export interface AdminClientOptions {
   url: string;
@@ -96,6 +107,8 @@ export interface AdminClientOptions {
   fetch?: typeof fetch;
   sleep?: (ms: number) => Promise<void>;
   limiter?: Limiter;
+  /** Allow http:// to a host other than this machine. */
+  insecure?: boolean;
 }
 
 export class AdminClient {
@@ -107,7 +120,7 @@ export class AdminClient {
   readonly #own = new Limiter(1);
 
   constructor(options: AdminClientOptions) {
-    this.url = normalizeUrl(options.url);
+    this.url = normalizeUrl(options.url, options.insecure);
     this.#credentials = options.credentials;
     this.#fetch = options.fetch ?? fetch;
     this.#sleep = options.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
@@ -184,10 +197,19 @@ export class AdminClient {
   }
 }
 
-export function normalizeUrl(raw: string): string {
+const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+export const isLoopback = (url: URL) => LOOPBACK.has(url.hostname);
+
+export function normalizeUrl(raw: string, insecure = false): string {
   const url = new URL(raw.trim());
   if (url.protocol !== "https:" && url.protocol !== "http:") {
     throw new Error(`${raw} isn't an http or https URL`);
+  }
+  if (url.protocol === "http:" && !isLoopback(url) && !insecure) {
+    throw new Error(
+      `${raw} isn't https. Credentials would cross the network in the clear; pass --insecure if you mean it.`,
+    );
   }
   url.search = "";
   url.hash = "";

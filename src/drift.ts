@@ -22,5 +22,6 @@ export async function driftWarning(admin: AdminClient): Promise<string | undefin
       : undefined;
   }
   if (deployed?.origin !== "hpy") return undefined;
-  return `This instance serves a project deployed with hpy${deployed.deployed_at ? ` (last at ${deployed.deployed_at})` : ""}. This change is drift: the next \`hpy hv deploy\` undoes it unless the project's files change too. Prefer editing the project and deploying.`;
+  const at = Date.parse(deployed.deployed_at ?? "");
+  return `This instance serves a project deployed with hpy${Number.isNaN(at) ? "" : ` (last at ${new Date(at).toISOString()})`}. This change is drift: the next \`hpy hv deploy\` undoes it unless the project's files change too. Prefer editing the project and deploying.`;
 }
