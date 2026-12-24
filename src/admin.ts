@@ -20,6 +20,11 @@ export interface OutgoingRequest {
 
 export interface Credentials {
   headers(request: OutgoingRequest): Promise<Record<string, string>>;
+  /**
+   * After a 401: whether fresh credentials are now held, so the request is
+   * worth sending once more (a short-lived ticket that expired in flight).
+   */
+  renew?(): Promise<boolean>;
 }
 
 export type ErrorCode =
@@ -109,10 +114,10 @@ export class AdminClient {
   }
 
   send<T = unknown>(request: AdminRequest): Promise<T> {
-    return this.#own.run(() => this.#global.run(() => this.#attempt<T>(request, true)));
+    return this.#own.run(() => this.#global.run(() => this.#attempt<T>(request, true, true)));
   }
 
-  async #attempt<T>(request: AdminRequest, mayRetry: boolean): Promise<T> {
+  async #attempt<T>(request: AdminRequest, mayRetry: boolean, mayRenew: boolean): Promise<T> {
     const url = new URL(`${this.url}/admin${request.path}`);
     for (const [k, v] of Object.entries(request.query ?? {})) {
       if (v !== undefined && v !== null) url.searchParams.set(k, String(v));
@@ -152,8 +157,13 @@ export class AdminClient {
       const wait = retryAfter(response.headers.get("retry-after"));
       if (wait !== null && wait <= MAX_RETRY_AFTER_SECS) {
         await this.#sleep(wait * 1000);
-        return this.#attempt<T>(request, false);
+        return this.#attempt<T>(request, false, mayRenew);
       }
+    }
+
+    if (response.status === 401 && mayRenew && (await this.#credentials.renew?.())) {
+      await response.body?.cancel();
+      return this.#attempt<T>(request, mayRetry, false);
     }
 
     const text = await response.text();

@@ -142,3 +142,24 @@ describe("apiKeyCredentials", () => {
 it("AdminError is an Error", () => {
   expect(new AdminError("X", "m", 400, false)).toBeInstanceOf(Error);
 });
+
+it("renews credentials once after a 401", async () => {
+  let n = 0;
+  let renewed = 0;
+  const admin = new AdminClient({
+    url: "https://hv.example.test",
+    credentials: {
+      headers: async () => ({ authorization: `T ${renewed}` }),
+      renew: async () => ++renewed > 0,
+    },
+    fetch: async (_url, init) => {
+      n++;
+      const auth = ((init?.headers ?? {}) as Record<string, string>).authorization;
+      return auth === "T 1"
+        ? new Response(JSON.stringify({ ok: true }))
+        : new Response(JSON.stringify({ error: "ticket_expired" }), { status: 401 });
+    },
+  });
+  expect(await admin.send({ method: "GET", path: "/stats" })).toEqual({ ok: true });
+  expect([n, renewed]).toEqual([2, 1]);
+});
