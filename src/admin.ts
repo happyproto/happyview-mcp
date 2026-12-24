@@ -38,7 +38,15 @@ export type ErrorCode =
   | "NotAvailable"
   | (string & {});
 
+const ADMIN_ERROR = Symbol.for("@happyview/mcp/AdminError");
+
 export class AdminError extends Error {
+  /** Matches an AdminError from any copy of this package, as when two are installed. */
+  static override [Symbol.hasInstance](value: unknown): boolean {
+    return typeof value === "object" && value !== null && ADMIN_ERROR in value;
+  }
+
+  readonly [ADMIN_ERROR] = true;
   readonly code: ErrorCode;
   readonly status: number | undefined;
   readonly retryable: boolean;

@@ -136,6 +136,17 @@ describe("normalizeUrl", () => {
   });
 });
 
+describe("AdminError", () => {
+  it("is recognised across copies of the package", () => {
+    const foreign = Object.assign(new Error("x"), {
+      [Symbol.for("@happyview/mcp/AdminError")]: true,
+    });
+    expect(foreign instanceof AdminError).toBe(true);
+    expect(new Error("x") instanceof AdminError).toBe(false);
+    expect(new AdminError("NotFound", "x", 404, false) instanceof AdminError).toBe(true);
+  });
+});
+
 describe("seg", () => {
   it("encodes one path segment", () => {
     expect(seg("xrpc.query:a/b")).toBe("xrpc.query%3Aa%2Fb");
