@@ -18,7 +18,7 @@ type Vars = Record<string, string | string[]>;
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";
 
 export interface ResourceOptions {
-  /** The URI prefix, such as `happyview://` or `happyproto://projects/{project}/`. */
+  /** The URI prefix, such as `happyview://`. */
   prefix: string;
   resolve: (vars: Vars) => Promise<AdminClient>;
 }

@@ -4,6 +4,17 @@ An [MCP](https://modelcontextprotocol.io) server that administers one HappyView 
 
 It talks to the instance's admin API with an admin API key, so it works with any HappyView instance you can make a key on.
 
+## Install
+
+The package isn't published yet. From a checkout:
+
+```sh
+npm install
+npm run build
+```
+
+That writes `dist/happyview-mcp.mjs`, which runs on Node 22.20 or later. The examples below use `npx -y @happyview/mcp`; until it's published, use `node /path/to/dist/happyview-mcp.mjs` instead.
+
 ## Use it
 
 Create an admin API key on your instance with the permissions you want the agent to have. Then add the server to your MCP client. For Claude Code:
@@ -42,7 +53,7 @@ By default the server only reads. Two flags add more:
 
 Tools that aren't allowed aren't offered at all. The API key's own permissions still apply on top: a key without `records:delete` can't delete records whatever the flags say. For the least access, give the agent a key with only the permissions it needs.
 
-Every destructive tool asks the person first. If the MCP client can ask questions itself, the server asks there. Otherwise the first call returns a preview and a `confirm` token, and the action runs only when the call is repeated with that token. A token works once, for that exact call, for 5 minutes.
+Every destructive tool asks the person first. If the MCP client can ask questions itself, the server asks there. Otherwise the first call returns a preview and a `confirm` token, and the action runs only when the call is repeated with that token. A token works once, for that exact call, for 5 minutes. Installing a plugin grants exactly the capabilities, hosts, and lexicons its preview listed, for exactly the build previewed; if the plugin changed in between, nothing is installed.
 
 `--audit-log <path>` appends one JSON line per write or destructive call: the tool, the instance, and the outcome, without argument values.
 
@@ -53,6 +64,8 @@ Every destructive tool asks the person first. If the MCP client can ask question
 - When the instance serves a project deployed with hpy, changes to lexicons, scripts, and plugins become drift that the next deploy undoes. Those tools say so.
 
 Records, events, logs, and dead letters are written by people on the network. The server returns them as data and tells the agent not to follow instructions inside them.
+
+The API key goes only to the instance's URL: the server never follows a redirect with it.
 
 ## Develop
 
