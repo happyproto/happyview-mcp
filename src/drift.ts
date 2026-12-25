@@ -14,6 +14,8 @@ export async function driftWarning(admin: AdminClient): Promise<string | undefin
   try {
     deployed = await admin.send<Deployed | null>({ method: "GET", path: "/project" });
   } catch (cause) {
+    if (cause instanceof AdminError && cause.code === "Forbidden")
+      return "Couldn't check for drift: these credentials can't read the instance's project (project:deploy). If the instance serves a project deployed with hpy, the next `hpy hv deploy` undoes this change.";
     const fromFile =
       cause instanceof AdminError &&
       (cause.code === "ProjectFromFile" || cause.details?.reason === "ProjectFromFile");
