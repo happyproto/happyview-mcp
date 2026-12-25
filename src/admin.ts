@@ -20,6 +20,8 @@ export interface OutgoingRequest {
 
 export interface Credentials {
   headers(request: OutgoingRequest): Promise<Record<string, string>>;
+  /** Sends the request itself, for credentials that prove a key on every request (DPoP). */
+  send?(url: URL, init: RequestInit): Promise<Response>;
   /**
    * After a 401: whether fresh credentials are now held, so the request is
    * worth sending once more (a short-lived ticket that expired in flight).
@@ -160,13 +162,16 @@ export class AdminClient {
 
     let response: Response;
     try {
-      response = await this.#fetch(url, {
+      const init: RequestInit = {
         method: request.method,
         headers,
         body,
         redirect: "error",
         signal: AbortSignal.timeout(TIMEOUT_MS),
-      });
+      };
+      response = await (this.#credentials.send
+        ? this.#credentials.send(url, init)
+        : this.#fetch(url, init));
     } catch (cause) {
       throw new AdminError(
         "Unavailable",
