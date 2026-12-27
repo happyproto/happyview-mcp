@@ -1,6 +1,6 @@
 {
   "name": "@happyview/mcp",
-  "version": "0.0.0",
+  "version": "1.0.0",
   "description": "An MCP server that administers a HappyView instance",
   "license": "MIT",
   "repository": {
@@ -12,7 +12,6 @@
     "url": "https://github.com/happyproto/happyview-mcp/issues"
   },
   "type": "module",
-  "private": true,
   "bin": {
     "happyview-mcp": "dist/happyview-mcp.mjs"
   },
@@ -42,12 +41,20 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.7",
+    "@semantic-release/changelog": "7.0.0",
     "@types/node": "24.19.5",
     "esbuild": "0.28.2",
+    "semantic-release": "25.0.9",
     "typescript": "7.0.2",
     "vitest": "5.1.0"
   },
   "files": [
-    "dist"
-  ]
+    "dist/happyview-mcp.mjs",
+    "dist/lib",
+    "CHANGELOG.md"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  }
 }
