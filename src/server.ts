@@ -5,8 +5,9 @@ import type { Audit } from "./audit.ts";
 import { registerTools } from "./register.ts";
 import type { Tier } from "./tool.ts";
 import { HAPPYVIEW_TOOLS } from "./tools/index.ts";
+import { VERSION } from "./version.ts";
 
-export const VERSION = "0.0.0";
+export { VERSION };
 
 export interface ServerOptions {
   admin: AdminClient;

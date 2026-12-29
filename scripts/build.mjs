@@ -1,5 +1,11 @@
-import { chmod } from "node:fs/promises";
+import { chmod, readFile, writeFile } from "node:fs/promises";
 import { build } from "esbuild";
+
+const { version } = JSON.parse(await readFile("package.json", "utf8"));
+const versionModule = `export const VERSION = ${JSON.stringify(version)};\n`;
+if ((await readFile("src/version.ts", "utf8")) !== versionModule) {
+  await writeFile("src/version.ts", versionModule);
+}
 
 await build({
   entryPoints: ["src/main.ts"],

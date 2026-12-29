@@ -6,14 +6,20 @@ It talks to the instance's admin API in one of two ways: as you, after you sign 
 
 ## Install
 
-The package isn't published yet. From a checkout:
+It runs with `npx` on Node 22.20 or later, so there's nothing to install first:
+
+```sh
+npx -y @happyview/mcp --help
+```
+
+To run it from a checkout instead, build it and use `node /path/to/dist/happyview-mcp.mjs` wherever the examples below say `npx -y @happyview/mcp`:
 
 ```sh
 npm install
 npm run build
 ```
 
-That writes `dist/happyview-mcp.mjs`, which runs on Node 22.20 or later, and the library in `dist/lib`. The examples below use `npx -y @happyview/mcp`; until it's published, use `node /path/to/dist/happyview-mcp.mjs` instead.
+The build also writes the library to `dist/lib`.
 
 ## Sign in
 
@@ -118,6 +124,10 @@ HPMCP_URL=http://127.0.0.1:5351 HPMCP_KEYS=$HPMCP_DATA/keys.json npm test
 ```
 
 The seed script writes two API keys into the stopped instance's database: a read-only key and one that can also write. The instance must be stopped while it runs.
+
+### Releases
+
+Each merge to `main` releases a new version to npm when its commits call for one. semantic-release reads the [conventional commit](https://www.conventionalcommits.org) messages since the last release: `fix:` makes a patch release, `feat:` a minor one, and a `BREAKING CHANGE:` footer a major one. `docs:`, `test:`, `ci:`, `build:`, and `chore:` commits release nothing. The release workflow tags the version, publishes it with provenance through npm trusted publishing, and writes the GitHub release notes.
 
 ### Using it as a library
 
