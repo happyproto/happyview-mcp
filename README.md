@@ -6,7 +6,7 @@ It talks to the instance's admin API in one of two ways: as you, after you sign 
 
 ## Install
 
-It runs with `npx` on Node 22.20 or later, so there's nothing to install first:
+It runs with `npx` on Node 22.20 or later in the 22 line, 24.12 or later in the 24 line, or 25 and up (`^22.20 || ^24.12 || >=25`), so there's nothing to install first:
 
 ```sh
 npx -y @happyview/mcp --help
@@ -39,7 +39,7 @@ claude mcp add happyview -- npx -y @happyview/mcp --url https://api.example.com
 
 The agent then acts with your own permissions on the instance, no more. `happyview-mcp status --url …` says who's signed in, and `happyview-mcp logout --url …` ends the session and forgets it. Signing in again while the server runs takes effect at its next refused call.
 
-Signing in needs a HappyView release that includes the built-in HappyView MCP client (`hvc_happyview_mcp`). On an older instance, use an API key.
+Signing in needs HappyView 3.0.0-beta.53 or later, the first release with the built-in HappyView MCP client (`hvc_happyview_mcp`). On an older instance, use an API key.
 
 | Variable | Use |
 |----------|-----|
@@ -81,7 +81,7 @@ By default the server only reads. Two flags add more:
 | Flag | Adds |
 |------|------|
 | `--allow-writes` | Changes that can be undone or only start work: saving lexicons, following network lexicons, reloading plugins, starting backfills, pausing, resuming, or cancelling jobs, and retrying one dead letter. |
-| `--allow-destructive` | Changes that can't be undone, and changes to code the instance runs: saving and deleting scripts, deleting lexicons, records, collections, and plugins, installing plugins, retrying every dead letter at once, dismissing dead letters, and purging the event log. Implies `--allow-writes`. |
+| `--allow-destructive` | Changes that can't be undone, and changes to code the instance runs: saving and deleting scripts, deleting lexicons, records, collections, and plugins, unfollowing network lexicons, installing plugins, retrying every dead letter at once, dismissing dead letters, and purging the event log. Implies `--allow-writes`. |
 
 Tools that aren't allowed aren't offered at all. Your permissions, or the API key's, still apply on top: a key without `records:delete` can't delete records whatever the flags say. A signed-in session can do whatever you can do, so for the least access, give the agent a key with only the permissions it needs.
 
